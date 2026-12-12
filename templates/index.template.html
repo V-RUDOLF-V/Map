@@ -30,6 +30,16 @@
   }
   button:hover { background: #374151; }
 
+  .toggle {
+    display: flex; align-items: center; gap: 7px;
+    font-size: 12.5px; color: #9ca3af; cursor: pointer; user-select: none;
+    margin-top: -6px;
+  }
+  .toggle input[type="checkbox"] { accent-color: #3b82f6; cursor: pointer; }
+  .toggle:hover { color: #e5e7eb; }
+  .bounds-status { font-size: 11.5px; color: #7a8194; margin: -6px 0 0 2px; }
+  .bounds-status.warn { color: #fbbf24; }
+
   .legend-section { border-top: 1px solid #1f2937; padding-top: 12px; }
   .legend-head { display: flex; justify-content: space-between; align-items: baseline; }
   .legend-head a { font-size: 11px; color: #60a5fa; cursor: pointer; text-decoration: none; }
@@ -37,36 +47,31 @@
 
   .legend-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 12.5px; }
   .legend-row input[type="checkbox"] { accent-color: #3b82f6; cursor: pointer; }
-  .legend-row input[type="color"] {
-    width: 20px; height: 20px; padding: 0; border: none; border-radius: 50%;
-    background: none; cursor: pointer; overflow: hidden; flex: none;
-  }
-  .legend-row input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
-  .legend-row input[type="color"]::-webkit-color-swatch { border: 2px solid #0b1220; border-radius: 50%; }
+  .legend-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
   .legend-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .legend-row.off .legend-name { color: #6b7280; text-decoration: line-through; }
   .legend-count { color: #6b7280; font-variant-numeric: tabular-nums; }
 
-  /* Плоский список учреждений */
+  /* Плоский список учреждений в сайдбаре */
   .org-list { display: flex; flex-direction: column; gap: 4px; max-height: 480px; overflow-y: auto; }
-
   .org-item {
     font-size: 12.5px; color: #d1d5db; line-height: 1.35;
     border: 1px solid #1f2937; border-radius: 8px;
     background: #0b1220; padding: 8px 10px;
     display: flex; flex-direction: column; gap: 4px;
   }
-
   .org-name {
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     font-weight: 600; color: #e5e7eb;
   }
-
   .org-meta { display: flex; gap: 6px 12px; flex-wrap: wrap; font-size: 11px; }
   .org-badge { display: inline-flex; align-items: center; gap: 4px; color: #9ca3af; }
   .org-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
 
-  #map { flex: 1; height: 100%; background: #e5e7eb; }
+  /* Карта + плавающие панели */
+  #mapWrap { flex: 1; position: relative; overflow: hidden; }
+  #map { width: 100%; height: 100%; background: #e5e7eb; }
+
   .leaflet-popup-content { margin: 12px 14px; font-size: 12.5px; }
   .popup-title { font-weight: 700; font-size: 14px; margin-bottom: 6px; color: #111827; }
   .popup table { border-collapse: collapse; width: 100%; }
@@ -77,10 +82,73 @@
   .popup td { padding: 2px 0; color: #111827; }
   .popup .coords { margin-top: 6px; color: #9ca3af; font-size: 11.5px; }
 
+  /* ---------- Плавающая легенда (из ochagi_map111.html) ---------- */
+  #floatLegend {
+    position: absolute; top: 12px; left: 12px;
+    width: 310px; max-height: calc(100% - 64px); overflow-y: auto;
+    background: rgba(255, 255, 255, .96);
+    border-radius: 12px;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, .25);
+    padding: 14px; z-index: 1000;
+    color: #1f2733;
+  }
+  #floatLegend h2 { font-size: 15px; margin: 0 0 4px; }
+  #floatLegend .sub { font-size: 12px; color: #666; margin-bottom: 4px; }
+  #floatLegend .fname { font-size: 11px; color: #aaa; margin-bottom: 4px; word-break: break-all; }
+  #floatLegend h3 {
+    font-size: 11px; text-transform: uppercase; letter-spacing: .05em;
+    color: #8a8a8a; margin: 12px 0 6px;
+    border-bottom: 1px solid #eee; padding-bottom: 4px;
+  }
+  #floatLegend .crow { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: 13px; }
+  #floatLegend .crow input[type=color] {
+    width: 24px; height: 22px; border: 1px solid #ddd;
+    padding: 0; background: none; cursor: pointer; border-radius: 4px; flex: none;
+  }
+  #floatLegend .crow .name { flex: 1; color: #333; }
+  #floatLegend .crow .cnt { color: #999; font-size: 11px; white-space: nowrap; }
+  #floatLegend .item {
+    display: flex; align-items: flex-start; gap: 8px;
+    margin: 6px 0; font-size: 13px; line-height: 1.35;
+  }
+  #floatLegend .item .dot { width: 12px; height: 12px; border-radius: 50%; margin-top: 3px; flex-shrink: 0; }
+  #floatLegend .item a { color: #1a5fb4; cursor: pointer; text-decoration: none; word-break: break-word; }
+  #floatLegend .item a:hover { text-decoration: underline; }
+  #floatLegend .item .meta { color: #888; font-size: 11px; }
+
+  /* ---------- Карточка деталей (из ochagi_map111.html) ---------- */
+  #detailCard {
+    position: absolute; top: 12px; right: 12px;
+    width: 350px; max-height: calc(100% - 24px); overflow-y: auto;
+    background: rgba(255, 255, 255, .97);
+    border-radius: 12px;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, .25);
+    padding: 16px; z-index: 1002; color: #1f2733;
+  }
+  #detailCard.hidden { display: none; }
+  #detailCard h3 { font-size: 15px; margin: 0 20px 10px 0; word-break: break-word; }
+  #detailCard .brow { font-size: 13px; margin: 7px 0; line-height: 1.4; }
+  #detailCard .blab { color: #777; }
+  #detailCard .bval { color: #222; white-space: pre-line; word-break: break-word; }
+  #detailCard .btn {
+    margin-top: 14px; display: block; width: 100%; padding: 10px;
+    background: #ff5a1f; border: none; border-radius: 8px;
+    color: #fff; font-size: 14px; cursor: pointer;
+  }
+  #detailCard .btn:hover { background: #e04e17; }
+  #detailCard #closeCard {
+    position: absolute; top: 6px; right: 8px;
+    border: none; background: none; font-size: 20px;
+    cursor: pointer; color: #999; line-height: 1;
+  }
+  #detailCard #closeCard:hover { color: #555; }
+
   @media (max-width: 760px) {
     #app { flex-direction: column-reverse; }
     #sidebar { width: 100%; height: 55%; }
-    #map { height: 45%; }
+    #mapWrap { flex: none; height: 45%; }
+    #floatLegend { width: 240px; max-height: calc(100% - 24px); }
+    #detailCard { width: 260px; }
   }
 </style>
 </head>
@@ -93,6 +161,11 @@
       <button id="fitBtn">Показать все метки</button>
       <button id="resetBtn">Сбросить цвета</button>
     </div>
+    <label class="toggle" title="Границы административных районов (OpenStreetMap / Nominatim)">
+      <input type="checkbox" id="boundariesToggle" checked />
+      Границы районов
+    </label>
+    <div class="bounds-status" id="boundsStatus">Загрузка границ…</div>
     <div id="legend"></div>
     <div class="legend-section" id="orgSection" style="display:none;">
       <div class="legend-head">
@@ -101,7 +174,12 @@
       <div class="org-list" id="orgList"></div>
     </div>
   </aside>
-  <main id="map"></main>
+
+  <main id="mapWrap">
+    <div id="map"></div>
+    <div id="floatLegend"></div>
+    <div id="detailCard" class="hidden"></div>
+  </main>
 </div>
 
 <script>/*__DATA__*/</script>
@@ -110,14 +188,26 @@
 /* ==========================================================
    1. КАРТА
    ========================================================== */
-const map = L.map('map', { zoomControl: true }).setView([45.7, 39.0], 9);
+const map = L.map('map', { zoomControl: false }).setView([45.7, 39.0], 9);
+L.control.zoom({ position: 'bottomright' }).addTo(map);
 
 L.tileLayer(
   'https://core-renderer-tiles.maps.yandex.net/tiles?l=map&x={x}&y={y}&z={z}&scale=1&lang=ru_RU&projection=web_mercator',
   { maxZoom: 21, maxNativeZoom: 21, attribution: '© Яндекс.Карты' }
 ).addTo(map);
 
+const districtPane = map.createPane('districtPane');
+districtPane.style.zIndex = 390;
+districtPane.style.pointerEvents = 'none';
+
+const districtsLayer = L.layerGroup().addTo(map);
 const markersLayer = L.layerGroup().addTo(map);
+
+/* Закрываем карточку деталей по клику на карту */
+map.on('click', () => {
+  const card = document.getElementById('detailCard');
+  if (card) card.classList.add('hidden');
+});
 
 /* ==========================================================
    2. СОСТОЯНИЕ
@@ -132,7 +222,9 @@ const state = {
   districtColor: new Map(),
   nosologyColor: new Map(),
   districtOn: new Map(),
-  nosologyOn: new Map()
+  nosologyOn: new Map(),
+  districtPolys: new Map(),
+  boundariesOn: true
 };
 
 const COLORS_KEY = 'map-colors:v1';
@@ -166,6 +258,8 @@ function radiusFor(rec) {
   const k = isFinite(n) && n > 0 ? n : 1;
   return 8 + Math.min(6, k * 2);
 }
+
+function numOr0(v) { const n = parseInt(v, 10); return isNaN(n) ? 0 : n; }
 
 function loadSavedColors() {
   try {
@@ -258,11 +352,91 @@ function refresh() {
     if (visible && !markersLayer.hasLayer(marker)) markersLayer.addLayer(marker);
     if (!visible && markersLayer.hasLayer(marker)) markersLayer.removeLayer(marker);
   });
+  updateDistrictBoundaries();
+  updateLegendDots();
+  updateFloatLegendDots();
   updateOrgListColors();
 }
 
 /* ==========================================================
-   5. ЛЕГЕНДА
+   4b. ГРАНИЦЫ РАЙОНОВ (Nominatim / OpenStreetMap)
+   ========================================================== */
+function setBoundsStatus(text, isWarn) {
+  const el = document.getElementById('boundsStatus');
+  if (!el) return;
+  el.textContent = text;
+  el.classList.toggle('warn', !!isWarn);
+}
+
+async function loadDistrictBoundaries() {
+  const districts = [...new Set(state.records.map(r => (r.district || '').trim()).filter(Boolean))];
+  const pending = districts.filter(d => !state.districtPolys.has(d));
+
+  if (!pending.length) { setBoundsStatus('Границы районов загружены'); return; }
+
+  setBoundsStatus('Загрузка границ районов…');
+  let done = 0;
+
+  await Promise.all(pending.map(async (district) => {
+    try {
+      const q = encodeURIComponent(district + ' район, Краснодарский край, Россия');
+      const resp = await fetch(
+        'https://nominatim.openstreetmap.org/search?q=' + q +
+        '&format=json&polygon_geojson=1&limit=1',
+        { headers: { 'Accept': 'application/json' } }
+      );
+      if (!resp.ok) throw new Error('Nominatim HTTP ' + resp.status);
+      const res = await resp.json();
+      if (!res || !res[0] || !res[0].geojson) {
+        console.warn('Границы не найдены для', district, res);
+        return;
+      }
+
+      const color = state.districtColor.get(district) || '#6b7280';
+      const geoLayer = L.geoJSON(res[0].geojson, {
+        pane: 'districtPane',
+        interactive: false,
+        style: {
+          color, weight: 2.2, dashArray: '7 5',
+          opacity: 0.9, fillColor: color, fillOpacity: 0.08
+        }
+      });
+
+      state.districtPolys.set(district, geoLayer);
+      if (state.boundariesOn && state.districtOn.get(district) !== false) {
+        districtsLayer.addLayer(geoLayer);
+      }
+    } catch (e) {
+      console.warn('Не удалось загрузить границы для', district, e);
+    } finally {
+      done++;
+      if (done === pending.length) {
+        const missing = districts.filter(d => !state.districtPolys.has(d));
+        setBoundsStatus(
+          missing.length ? 'Границы: ' + (districts.length - missing.length) + ' из ' + districts.length : 'Границы районов загружены',
+          missing.length > 0
+        );
+      }
+    }
+  }));
+
+  updateDistrictBoundaries();
+}
+
+function updateDistrictBoundaries() {
+  if (!state.districtPolys) return;
+  state.districtPolys.forEach((geoLayer, district) => {
+    if (!geoLayer) return;
+    const color = state.districtColor.get(district) || '#6b7280';
+    const visible = state.boundariesOn && state.districtOn.get(district) !== false;
+    if (typeof geoLayer.setStyle === 'function') geoLayer.setStyle({ color, fillColor: color });
+    if (visible && !districtsLayer.hasLayer(geoLayer)) districtsLayer.addLayer(geoLayer);
+    if (!visible && districtsLayer.hasLayer(geoLayer)) districtsLayer.removeLayer(geoLayer);
+  });
+}
+
+/* ==========================================================
+   5. ЛЕГЕНДА В САЙДБАРЕ (чекбоксы-фильтры + цветные точки)
    ========================================================== */
 function buildLegend() {
   const legend = document.getElementById('legend');
@@ -275,7 +449,7 @@ function buildLegend() {
     nCount.set(r.nosology, (nCount.get(r.nosology) || 0) + 1);
   });
 
-  legend.appendChild(section('Обводка — район', dCount, state.districtColor, state.districtOn));
+  legend.appendChild(section('Обводка и границы — район', dCount, state.districtColor, state.districtOn));
   legend.appendChild(section('Заливка — нозология', nCount, state.nosologyColor, state.nosologyOn));
 }
 
@@ -317,7 +491,7 @@ function section(title, counts, colorMap, onMap) {
 
     const cb = document.createElement('input');
     cb.type = 'checkbox';
-    cb.checked = true;
+    cb.checked = onMap.get(name) !== false;
     cb.onchange = () => {
       onMap.set(name, cb.checked);
       row.classList.toggle('off', !cb.checked);
@@ -325,15 +499,9 @@ function section(title, counts, colorMap, onMap) {
       updateOrgListVisibility();
     };
 
-    const col = document.createElement('input');
-    col.type = 'color';
-    col.value = colorMap.get(name);
-    col.title = 'Изменить цвет';
-    col.oninput = () => {
-      colorMap.set(name, col.value);
-      saveColors();
-      refresh();
-    };
+    const dot = document.createElement('span');
+    dot.className = 'legend-dot';
+    dot.style.background = colorMap.get(name) || '#888';
 
     const nm = document.createElement('span');
     nm.className = 'legend-name';
@@ -344,24 +512,141 @@ function section(title, counts, colorMap, onMap) {
     ct.className = 'legend-count';
     ct.textContent = counts.get(name);
 
-    row.append(cb, col, nm, ct);
+    row.append(cb, dot, nm, ct);
     wrap.appendChild(row);
   });
 
   return wrap;
 }
 
+function updateLegendDots() {
+  document.querySelectorAll('#legend .legend-row').forEach(row => {
+    const name = row.dataset.name;
+    const dot = row.querySelector('.legend-dot');
+    if (!dot) return;
+    const c = state.districtColor.get(name) || state.nosologyColor.get(name);
+    if (c) dot.style.background = c;
+  });
+}
+
 /* ==========================================================
-   6. СПИСОК УЧРЕЖДЕНИЙ — ПЛОСКИЙ
+   6. ПЛАВАЮЩАЯ ЛЕГЕНДА (из ochagi_map111.html)
+   ========================================================== */
+function buildFloatLegend() {
+  const el = document.getElementById('floatLegend');
+  if (!el) return;
+
+  const records = state.records;
+  if (!records.length) {
+    el.innerHTML = '<h2>Очаги заболеваемости</h2><div class="sub">Нет данных</div>';
+    return;
+  }
+
+  const totalCases = records.reduce((s, r) => s + numOr0(r.total), 0);
+  const activeCases = records.reduce((s, r) => s + numOr0(r.active), 0);
+
+  const dCount = new Map(), nCount = new Map();
+  records.forEach(r => {
+    dCount.set(r.district, (dCount.get(r.district) || 0) + 1);
+    nCount.set(r.nosology, (nCount.get(r.nosology) || 0) + 1);
+  });
+
+  const ds = [...dCount.keys()].sort((a, b) => dCount.get(b) - dCount.get(a));
+  const ns = [...nCount.keys()].sort((a, b) => nCount.get(b) - nCount.get(a));
+
+  let h = '<h2>Очаги заболеваемости</h2>';
+  h += '<div class="sub">Очагов: <b>' + records.length + '</b> · Случаев: <b>' + totalCases + '</b> · Действующих: <b>' + activeCases + '</b></div>';
+  h += '<div class="fname">Источник: ochagi.xlsx</div>';
+
+  h += '<h3>Районы — цвет обводки</h3>';
+  ds.forEach(d => {
+    h += '<div class="crow"><input type="color" class="dcol" data-d="' + esc(d) +
+         '" value="' + (state.districtColor.get(d) || '#888') + '">' +
+         '<span class="name">' + esc(d) + '</span><span class="cnt">' + dCount.get(d) + '</span></div>';
+  });
+
+  h += '<h3>Нозологии — цвет метки</h3>';
+  ns.forEach(n => {
+    h += '<div class="crow"><input type="color" class="ncol" data-n="' + esc(n) +
+         '" value="' + (state.nosologyColor.get(n) || '#888') + '">' +
+         '<span class="name">' + esc(n) + '</span><span class="cnt">' + nCount.get(n) + '</span></div>';
+  });
+
+  h += '<h3>Очаги — нажмите на учреждение</h3>';
+  records.forEach((r, i) => {
+    const dc = state.districtColor.get(r.district) || '#333';
+    const nc = state.nosologyColor.get(r.nosology) || '#888';
+    h += '<div class="item">' +
+         '<span class="dot" style="background:' + nc + ';border:2px solid ' + dc + '"></span>' +
+         '<span><a data-idx="' + i + '">' + esc(r.org || 'Без названия') + '</a><br>' +
+         '<span class="meta">' + esc(r.nosology) + ' · ' + esc(r.district) + ' · ' + esc(r.total) + ' сл.</span></span></div>';
+  });
+
+  el.innerHTML = h;
+}
+
+function updateFloatLegendDots() {
+  document.querySelectorAll('#floatLegend .item').forEach((item, i) => {
+    const rec = state.records[i];
+    if (!rec) return;
+    const dot = item.querySelector('.dot');
+    if (!dot) return;
+    dot.style.background = state.nosologyColor.get(rec.nosology) || '#888';
+    dot.style.borderColor = state.districtColor.get(rec.district) || '#333';
+  });
+}
+
+/* ==========================================================
+   7. КАРТОЧКА ДЕТАЛЕЙ (из ochagi_map111.html)
+   ========================================================== */
+function showDetailCard(idx) {
+  const rec = state.records[idx];
+  if (!rec) return;
+  const card = document.getElementById('detailCard');
+
+  const rows = [
+    ['Район', rec.district],
+    ['Нозология', rec.nosology],
+    ['Случаев всего', rec.total],
+    ['Действующих', rec.active],
+    ['Дата открытия очага', rec.openDate],
+    ['Дата закрытия очага', rec.closeDate],
+    ['Классы / группы', rec.classes],
+    ['Расшифровка', rec.decode],
+    ['Закрытие класса', rec.classClose],
+    ['Отбор проб', rec.samples]
+  ].filter(([k, v]) => v != null && String(v).trim() !== '');
+
+  let h = '<button id="closeCard" title="Закрыть">×</button>';
+  h += '<h3>' + esc(rec.org || 'Без названия') + '</h3>';
+  rows.forEach(([k, v]) => {
+    h += '<div class="brow"><span class="blab">' + esc(k) + ':</span> <span class="bval">' + esc(v) + '</span></div>';
+  });
+  h += '<button class="btn" data-idx="' + idx + '">Показать на карте</button>';
+
+  card.innerHTML = h;
+  card.classList.remove('hidden');
+}
+
+function showOnMap(idx) {
+  const layer = state.layers[idx];
+  if (!layer) return;
+  const { rec, marker } = layer;
+  document.getElementById('detailCard').classList.add('hidden');
+  map.flyTo(rec.ll, 13, { duration: 0.8 });
+  setTimeout(() => {
+    if (markersLayer.hasLayer(marker)) marker.openPopup();
+  }, 900);
+}
+
+/* ==========================================================
+   8. СПИСОК УЧРЕЖДЕНИЙ В САЙДБАРЕ
    ========================================================== */
 function buildOrgList() {
   const sectionEl = document.getElementById('orgSection');
   const list = document.getElementById('orgList');
   list.innerHTML = '';
-  if (!state.records.length) {
-    sectionEl.style.display = 'none';
-    return;
-  }
+  if (!state.records.length) { sectionEl.style.display = 'none'; return; }
   sectionEl.style.display = '';
 
   state.records.forEach((rec, i) => {
@@ -390,7 +675,6 @@ function buildOrgList() {
     nBadge.append(nDot, nTxt);
 
     meta.append(dBadge, nBadge);
-
     item.append(name, meta);
     list.appendChild(item);
   });
@@ -426,7 +710,7 @@ function updateOrgListVisibility() {
 }
 
 /* ==========================================================
-   7. СЕРВИС
+   9. СЕРВИС
    ========================================================== */
 function setStatus(html, isError) {
   const el = document.getElementById('status');
@@ -446,11 +730,41 @@ function resetColors() {
   buildColors();
   refresh();
   buildLegend();
+  buildFloatLegend();
   updateOrgListColors();
 }
 
 /* ==========================================================
-   8. СТАРТ
+   10. ОБРАБОТЧИКИ ПЛАВАЮЩЕЙ ЛЕГЕНДЫ И КАРТОЧКИ
+   ========================================================== */
+document.getElementById('floatLegend').addEventListener('input', (e) => {
+  if (e.target.classList.contains('dcol')) {
+    state.districtColor.set(e.target.dataset.d, e.target.value);
+    saveColors();
+    refresh();
+  } else if (e.target.classList.contains('ncol')) {
+    state.nosologyColor.set(e.target.dataset.n, e.target.value);
+    saveColors();
+    refresh();
+  }
+});
+
+document.getElementById('floatLegend').addEventListener('click', (e) => {
+  const a = e.target.closest('a[data-idx]');
+  if (a) showDetailCard(+a.dataset.idx);
+});
+
+document.getElementById('detailCard').addEventListener('click', (e) => {
+  if (e.target.id === 'closeCard') {
+    document.getElementById('detailCard').classList.add('hidden');
+    return;
+  }
+  const btn = e.target.closest('button.btn[data-idx]');
+  if (btn) showOnMap(+btn.dataset.idx);
+});
+
+/* ==========================================================
+   11. СТАРТ
    ========================================================== */
 function boot() {
   const meta = state.meta;
@@ -475,11 +789,17 @@ function boot() {
   buildMarkers();
   buildLegend();
   buildOrgList();
+  buildFloatLegend();
   fitAll();
+  loadDistrictBoundaries();
 }
 
 document.getElementById('fitBtn').onclick = fitAll;
 document.getElementById('resetBtn').onclick = resetColors;
+document.getElementById('boundariesToggle').onchange = (e) => {
+  state.boundariesOn = e.target.checked;
+  updateDistrictBoundaries();
+};
 
 boot();
 </script>
