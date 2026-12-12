@@ -47,62 +47,24 @@
   .legend-row.off .legend-name { color: #6b7280; text-decoration: line-through; }
   .legend-count { color: #6b7280; font-variant-numeric: tabular-nums; }
 
+  /* Плоский список учреждений */
   .org-list { display: flex; flex-direction: column; gap: 4px; max-height: 480px; overflow-y: auto; }
 
   .org-item {
     font-size: 12.5px; color: #d1d5db; line-height: 1.35;
     border: 1px solid #1f2937; border-radius: 8px;
-    background: #0b1220; overflow: hidden;
-  }
-  .org-item.open { border-color: #374151; background: #0f1725; }
-
-  .org-header {
+    background: #0b1220; padding: 8px 10px;
     display: flex; flex-direction: column; gap: 4px;
-    padding: 7px 9px; cursor: pointer; position: relative;
-    transition: background .12s;
   }
-  .org-header:hover { background: #1f2937; }
-
-  .org-top { display: flex; align-items: center; gap: 6px; }
-  .org-chevron {
-    flex: none; width: 12px; text-align: center; color: #6b7280;
-    transition: transform .15s; font-size: 10px; line-height: 1;
-  }
-  .org-item.open .org-chevron { transform: rotate(90deg); color: #60a5fa; }
 
   .org-name {
-    flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     font-weight: 600; color: #e5e7eb;
   }
-  .org-item.open .org-name { color: #fff; }
 
-  .org-meta { display: flex; gap: 6px 10px; flex-wrap: wrap; font-size: 11px; padding-left: 18px; }
+  .org-meta { display: flex; gap: 6px 12px; flex-wrap: wrap; font-size: 11px; }
   .org-badge { display: inline-flex; align-items: center; gap: 4px; color: #9ca3af; }
   .org-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
-
-  .org-details {
-    display: none; padding: 6px 9px 9px 27px;
-    border-top: 1px dashed #1f2937;
-    flex-direction: column; gap: 6px;
-  }
-  .org-item.open .org-details { display: flex; }
-
-  .org-facts { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 11.5px; }
-  .org-facts .k { color: #6b7280; white-space: nowrap; }
-  .org-facts .v { color: #d1d5db; }
-  .org-item.open .org-facts .v { color: #e5e7eb; }
-
-  .org-classes { font-size: 11.5px; color: #9ca3af; display: flex; flex-direction: column; gap: 1px; }
-  .org-classes .k { color: #6b7280; }
-  .org-classes .v { color: #d1d5db; word-break: break-word; }
-  .org-item.open .org-classes .v { color: #e5e7eb; }
-
-  .org-action {
-    align-self: flex-start; margin-top: 2px;
-    background: #1f2937; color: #93c5fd; border: 1px solid #374151;
-    padding: 4px 10px; border-radius: 6px; font-size: 11px; cursor: pointer;
-  }
-  .org-action:hover { background: #374151; color: #dbeafe; }
 
   #map { flex: 1; height: 100%; background: #e5e7eb; }
   .leaflet-popup-content { margin: 12px 14px; font-size: 12.5px; }
@@ -135,10 +97,6 @@
     <div class="legend-section" id="orgSection" style="display:none;">
       <div class="legend-head">
         <h2>Учреждения</h2>
-        <span>
-          <a id="expandAll">развернуть</a>
-          <a id="collapseAll" style="margin-left:8px">свернуть</a>
-        </span>
       </div>
       <div class="org-list" id="orgList"></div>
     </div>
@@ -394,7 +352,7 @@ function section(title, counts, colorMap, onMap) {
 }
 
 /* ==========================================================
-   6. СПИСОК УЧРЕЖДЕНИЙ — АККОРДЕОН
+   6. СПИСОК УЧРЕЖДЕНИЙ — ПЛОСКИЙ
    ========================================================== */
 function buildOrgList() {
   const sectionEl = document.getElementById('orgSection');
@@ -411,22 +369,10 @@ function buildOrgList() {
     item.className = 'org-item';
     item.dataset.idx = i;
 
-    const header = document.createElement('div');
-    header.className = 'org-header';
-
-    const top = document.createElement('div');
-    top.className = 'org-top';
-
-    const chevron = document.createElement('span');
-    chevron.className = 'org-chevron';
-    chevron.textContent = '▶';
-
     const name = document.createElement('div');
     name.className = 'org-name';
     name.textContent = rec.org || 'Без названия';
     name.title = name.textContent;
-
-    top.append(chevron, name);
 
     const meta = document.createElement('div');
     meta.className = 'org-meta';
@@ -444,61 +390,12 @@ function buildOrgList() {
     nBadge.append(nDot, nTxt);
 
     meta.append(dBadge, nBadge);
-    header.append(top, meta);
-    header.onclick = () => item.classList.toggle('open');
 
-    const details = document.createElement('div');
-    details.className = 'org-details';
-
-    const facts = document.createElement('div');
-    facts.className = 'org-facts';
-    const addFact = (k, v) => {
-      if (v == null || v === '') return;
-      const kEl = document.createElement('span'); kEl.className = 'k'; kEl.textContent = k;
-      const vEl = document.createElement('span'); vEl.className = 'v'; vEl.textContent = v;
-      facts.append(kEl, vEl);
-    };
-    addFact('Открыт', rec.openDate);
-    addFact('Закрыт', rec.closeDate);
-    addFact('Случаев', rec.total);
-    if (rec.active !== '' && rec.active != null) addFact('Действующих', rec.active);
-
-    if (facts.children.length) details.appendChild(facts);
-
-    if (rec.classes && String(rec.classes).trim() !== '') {
-      const cls = document.createElement('div');
-      cls.className = 'org-classes';
-      const k = document.createElement('span'); k.className = 'k'; k.textContent = 'Классы / группы';
-      const v = document.createElement('span'); v.className = 'v'; v.textContent = rec.classes;
-      cls.appendChild(k); cls.appendChild(v);
-      details.appendChild(cls);
-    }
-
-    const action = document.createElement('button');
-    action.className = 'org-action';
-    action.textContent = 'Показать на карте';
-    action.onclick = (e) => {
-      e.stopPropagation();
-      const m = state.layers[i];
-      if (!m || !markersLayer.hasLayer(m.marker)) return;
-      map.setView(rec.ll, Math.max(map.getZoom(), 13), { animate: true });
-      m.marker.openPopup();
-    };
-    details.appendChild(action);
-
-    item.appendChild(header);
-    item.appendChild(details);
+    item.append(name, meta);
     list.appendChild(item);
   });
 
   updateOrgListColors();
-
-  document.getElementById('expandAll').onclick = () => {
-    document.querySelectorAll('#orgList .org-item').forEach(el => el.classList.add('open'));
-  };
-  document.getElementById('collapseAll').onclick = () => {
-    document.querySelectorAll('#orgList .org-item').forEach(el => el.classList.remove('open'));
-  };
 }
 
 function updateOrgListColors() {
@@ -556,7 +453,6 @@ function resetColors() {
    8. СТАРТ
    ========================================================== */
 function boot() {
-  // Статус из метаданных сборки
   const meta = state.meta;
   const built = meta.builtAt
     ? new Date(meta.builtAt).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })
