@@ -3,9 +3,6 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
-<meta http-equiv="Pragma" content="no-cache" />
-<meta http-equiv="Expires" content="0" />
 <title>Интерактивная карта очагов</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <style>
@@ -108,97 +105,20 @@
   .org-action:hover { background: #374151; color: #dbeafe; }
 
   #map { flex: 1; height: 100%; background: #e5e7eb; }
-
-  /* ========== НОВЫЙ ДЕТАЛЬНЫЙ ПОПАП ========== */
-  .leaflet-popup-content-wrapper {
-    border-radius: 12px;
-    padding: 0;
-    overflow: hidden;
-    box-shadow: 0 12px 32px rgba(0,0,0,0.25);
-  }
-  .leaflet-popup-content {
-    margin: 0;
-    width: auto !important;
-  }
-  .popup {
-    padding: 14px 16px 12px;
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
-    font-size: 12.5px;
-    color: #111827;
-  }
-  .popup-title {
-    font-weight: 700;
-    font-size: 15px;
-    margin: 0 0 8px;
-    line-height: 1.3;
-    color: #111827;
-  }
-  .popup-subtitle {
-    display: flex;
-    gap: 6px;
-    flex-wrap: wrap;
-    margin-bottom: 14px;
-  }
-  .popup-badge {
-    display: inline-block;
-    padding: 3px 10px;
-    border-radius: 999px;
-    font-size: 11px;
-    font-weight: 600;
-    color: #fff;
-    white-space: nowrap;
-  }
-  .popup-section {
-    margin-bottom: 12px;
-    border-top: 1px solid #e5e7eb;
-    padding-top: 10px;
-  }
-  .popup-section:first-of-type {
-    border-top: none;
-    padding-top: 0;
-  }
-  .popup-section-title {
-    font-size: 10.5px;
-    text-transform: uppercase;
-    letter-spacing: 0.6px;
-    color: #6b7280;
-    font-weight: 700;
-    margin: 0 0 6px;
-  }
-  .popup table {
-    border-collapse: collapse;
-    width: 100%;
-  }
+  .leaflet-popup-content { margin: 12px 14px; font-size: 12.5px; }
+  .popup-title { font-weight: 700; font-size: 14px; margin-bottom: 6px; color: #111827; }
+  .popup table { border-collapse: collapse; width: 100%; }
   .popup th {
-    text-align: left;
-    font-weight: 500;
-    color: #6b7280;
-    padding: 3px 10px 3px 0;
-    vertical-align: top;
-    white-space: nowrap;
-    font-size: 11.5px;
-    width: 40%;
+    text-align: left; font-weight: 600; color: #6b7280;
+    padding: 2px 10px 2px 0; vertical-align: top; white-space: nowrap;
   }
-  .popup td {
-    padding: 3px 0;
-    color: #111827;
-    font-size: 12px;
-    word-break: break-word;
-  }
-  .popup .coords {
-    margin-top: 12px;
-    padding-top: 8px;
-    border-top: 1px solid #e5e7eb;
-    color: #9ca3af;
-    font-size: 11px;
-    font-family: ui-monospace, Consolas, monospace;
-  }
+  .popup td { padding: 2px 0; color: #111827; }
+  .popup .coords { margin-top: 6px; color: #9ca3af; font-size: 11.5px; }
 
   @media (max-width: 760px) {
     #app { flex-direction: column-reverse; }
     #sidebar { width: 100%; height: 55%; }
     #map { height: 45%; }
-    .leaflet-popup-content { max-width: calc(100vw - 40px); }
   }
 </style>
 </head>
@@ -210,7 +130,6 @@
     <div class="controls">
       <button id="fitBtn">Показать все метки</button>
       <button id="resetBtn">Сбросить цвета</button>
-      <button id="reloadBtn" title="Принудительно загрузить свежую версию">↻ Обновить</button>
     </div>
     <div id="legend"></div>
     <div class="legend-section" id="orgSection" style="display:none;">
@@ -329,66 +248,24 @@ function buildColors() {
   loadSavedColors();
 }
 
-/* --- НОВЫЙ ДЕТАЛЬНЫЙ ПОПАП С СЕКЦИЯМИ --- */
 function popupHtml(rec) {
-  const fillColor   = state.nosologyColor.get(rec.nosology) || '#666';
-  const borderColor = state.districtColor.get(rec.district) || '#999';
-
-  const sections = [
-    {
-      title: 'Основное',
-      rows: [
-        ['Район',      rec.district],
-        ['Учреждение', rec.org],
-        ['Нозология',  rec.nosology]
-      ]
-    },
-    {
-      title: 'Случаи',
-      rows: [
-        ['Всего случаев', rec.total],
-        ['Действующих',   rec.active]
-      ]
-    },
-    {
-      title: 'Сроки',
-      rows: [
-        ['Открытие очага',  rec.openDate],
-        ['Закрытие очага',  rec.closeDate],
-        ['Закрытие класса', rec.classClose]
-      ]
-    },
-    {
-      title: 'Детали',
-      rows: [
-        ['Классы / группы', rec.classes],
-        ['Расшифровка',     rec.decode],
-        ['Отбор проб',      rec.samples]
-      ]
-    }
-  ];
-
-  const filteredSections = sections
-    .map(s => ({
-      title: s.title,
-      rows: s.rows.filter(([k, v]) => v !== '' && v != null && String(v).trim() !== '')
-    }))
-    .filter(s => s.rows.length > 0);
-
-  const body = filteredSections.map(s => `
-    <div class="popup-section">
-      <div class="popup-section-title">${esc(s.title)}</div>
-      <table>${s.rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table>
-    </div>
-  `).join('');
+  const rows = [
+    ['Район', rec.district],
+    ['Учреждение', rec.org],
+    ['Нозология', rec.nosology],
+    ['Случаев всего', rec.total],
+    ['Действующих', rec.active],
+    ['Дата открытия очага', rec.openDate],
+    ['Дата закрытия очага', rec.closeDate],
+    ['Классы / группы', rec.classes],
+    ['Расшифровка', rec.decode],
+    ['Закрытие класса', rec.classClose],
+    ['Отбор проб', rec.samples]
+  ].filter(([k, v]) => v !== '' && v != null);
 
   return `<div class="popup">
     <div class="popup-title">${esc(rec.org || rec.district)}</div>
-    <div class="popup-subtitle">
-      <span class="popup-badge" style="background:${fillColor}">${esc(rec.nosology)}</span>
-      <span class="popup-badge" style="background:${borderColor}">${esc(rec.district)}</span>
-    </div>
-    ${body}
+    <table>${rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table>
     <div class="coords">${rec.ll[0].toFixed(6)}, ${rec.ll[1].toFixed(6)}</div>
   </div>`;
 }
@@ -404,7 +281,7 @@ function buildMarkers() {
       fillColor: state.nosologyColor.get(rec.nosology),
       fillOpacity: 0.85
     });
-    marker.bindPopup(popupHtml(rec), { maxWidth: 420, minWidth: 340, maxHeight: 480 });
+    marker.bindPopup(popupHtml(rec), { maxWidth: 340 });
     marker.bindTooltip(`${rec.org || rec.district} — ${rec.nosology}`, { direction: 'top', offset: [0, -6] });
     markersLayer.addLayer(marker);
     return { rec, marker };
@@ -424,43 +301,6 @@ function refresh() {
     if (!visible && markersLayer.hasLayer(marker)) markersLayer.removeLayer(marker);
   });
   updateOrgListColors();
-}
-
-/* ==========================================================
-   4.5. ПОКАЗ УЧРЕЖДЕНИЯ НА КАРТЕ
-   ========================================================== */
-let flashTimer = null;
-
-function flashStatus(html, timeout = 3500) {
-  const el = document.getElementById('status');
-  if (flashTimer) clearTimeout(flashTimer);
-  const original = el.innerHTML;
-  el.innerHTML = html;
-  flashTimer = setTimeout(() => { el.innerHTML = original; flashTimer = null; }, timeout);
-}
-
-function showOnMap(ll, idx) {
-  const m = state.layers[idx];
-  if (!m) return;
-
-  // Если метка скрыта фильтром — предупредим и не двигаем карту
-  if (!markersLayer.hasLayer(m.marker)) {
-    flashStatus('<span class="warn">Метка скрыта фильтром — включите район и нозологию в легенде.</span>');
-    return;
-  }
-
-  // Открываем попап сразу — Leaflet сам "догонит" позицию после анимации
-  m.marker.openPopup();
-
-  // Лёгкая подсветка метки
-  m.marker.setStyle({ weight: 7, opacity: 1 });
-  setTimeout(() => {
-    m.marker.setStyle({ weight: 3 });
-  }, 900);
-
-  // Центрируем карту (без рывка, если метка уже в кадре)
-  const targetZoom = Math.max(map.getZoom(), 13);
-  map.flyTo(ll, targetZoom, { duration: 0.6 });
 }
 
 /* ==========================================================
@@ -605,13 +445,7 @@ function buildOrgList() {
 
     meta.append(dBadge, nBadge);
     header.append(top, meta);
-
-    /* === НОВОЕ: клик по карточке учреждения ===
-       раскрывает аккордеон И открывает подробный попап на карте */
-    header.onclick = () => {
-      item.classList.toggle('open');
-      showOnMap(rec.ll, i);
-    };
+    header.onclick = () => item.classList.toggle('open');
 
     const details = document.createElement('div');
     details.className = 'org-details';
@@ -640,13 +474,15 @@ function buildOrgList() {
       details.appendChild(cls);
     }
 
-    /* Кнопка оставлена как явный индикатор, вызывает ту же функцию */
     const action = document.createElement('button');
     action.className = 'org-action';
-    action.textContent = 'Открыть подробности на карте';
+    action.textContent = 'Показать на карте';
     action.onclick = (e) => {
       e.stopPropagation();
-      showOnMap(rec.ll, i);
+      const m = state.layers[i];
+      if (!m || !markersLayer.hasLayer(m.marker)) return;
+      map.setView(rec.ll, Math.max(map.getZoom(), 13), { animate: true });
+      m.marker.openPopup();
     };
     details.appendChild(action);
 
@@ -693,40 +529,6 @@ function updateOrgListVisibility() {
 }
 
 /* ==========================================================
-   6.5. АВТООБНОВЛЕНИЕ
-   ========================================================== */
-function startVersionPolling() {
-  const currentHash = state.meta && state.meta.buildHash;
-  if (!currentHash) return;
-
-  let reloading = false;
-
-  async function check() {
-    if (reloading || document.hidden) return;
-    try {
-      const res = await fetch('version.json?_=' + Date.now(), { cache: 'no-store' });
-      if (!res.ok) return;
-      const data = await res.json();
-      if (data.buildHash && data.buildHash !== currentHash) {
-        reloading = true;
-        const url = new URL(location.href);
-        url.searchParams.set('v', data.buildHash);
-        location.replace(url.toString());
-      }
-    } catch (e) {}
-  }
-
-  setTimeout(check, 3000);
-  setInterval(check, 60000);
-}
-
-function forceReload() {
-  const url = new URL(location.href);
-  url.searchParams.set('v', Date.now().toString(36));
-  location.replace(url.toString());
-}
-
-/* ==========================================================
    7. СЕРВИС
    ========================================================== */
 function setStatus(html, isError) {
@@ -754,6 +556,7 @@ function resetColors() {
    8. СТАРТ
    ========================================================== */
 function boot() {
+  // Статус из метаданных сборки
   const meta = state.meta;
   const built = meta.builtAt
     ? new Date(meta.builtAt).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })
@@ -766,7 +569,6 @@ function boot() {
 
   const parts = [
     `Сборка: <b>${esc(built)}</b>`,
-    `версия: <b>${esc(meta.buildHash || '—')}</b>`,
     `записей: <b>${state.records.length}</b>`
   ];
   if (meta.geocoded) parts.push(`геокодировано: <b>${meta.geocoded}</b>`);
@@ -778,13 +580,10 @@ function boot() {
   buildLegend();
   buildOrgList();
   fitAll();
-
-  startVersionPolling();
 }
 
 document.getElementById('fitBtn').onclick = fitAll;
 document.getElementById('resetBtn').onclick = resetColors;
-document.getElementById('reloadBtn').onclick = forceReload;
 
 boot();
 </script>
