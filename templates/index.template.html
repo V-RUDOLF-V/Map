@@ -102,8 +102,8 @@
       <button id="fitBtn">Показать все метки</button>
       <button id="resetBtn">Сбросить цвета</button>
     </div>
-    <label class="toggle" title="Приближённые контуры: строятся по координатам очагов района (буфер 2 км)">
-      <input type="checkbox" id="boundsToggle" checked />
+    <label class="toggle" title="Границы административных районов (OpenStreetMap)">
+      <input type="checkbox" id="boundariesToggle" checked />
       Границы районов
     </label>
     <div id="legend"></div>
@@ -130,7 +130,7 @@ L.tileLayer(
   { maxZoom: 21, maxNativeZoom: 21, attribution: '© Яндекс.Карты' }
 ).addTo(map);
 
-/* Панель для границ районов — под маркерами (overlayPane = 400) */
+/* Панель для границ районов — под маркерами */
 const districtPane = map.createPane('districtPane');
 districtPane.style.zIndex = 390;
 districtPane.style.pointerEvents = 'none';
@@ -157,6 +157,14 @@ const state = {
 };
 
 const COLORS_KEY = 'map-colors:v1';
+
+/* OSM relation ID для запрошенных районов */
+const DISTRICT_OSM_IDS = {
+  'Тимашевский': 365309,
+  'Брюховецкий': 365311,
+  'Каневской': 371561,
+  'Приморско-Ахтарский': 365306
+};
 
 /* ==========================================================
    3. ВСПОМОГАТЕЛЬНОЕ
@@ -186,6 +194,13 @@ function radiusFor(rec) {
   const n = parseInt(rec.total, 10);
   const k = isFinite(n) && n > 0 ? n : 1;
   return 8 + Math.min(6, k * 2);
+}
+
+function normalizeDistrictName(name) {
+  return String(name || '')
+    .replace(/ё/gi, 'е')
+    .replace(/\s*район\s*/gi, '')
+    .trim();
 }
 
 function loadSavedColors() {
@@ -284,85 +299,93 @@ function refresh() {
 }
 
 /* ==========================================================
-   4b. ГРАНИЦЫ РАЙОНОВ
-   Контур строится по точкам очагов района: вокруг каждой точки
-   рисуется окружность-буфер, затем берётся выпуклая оболочка.
+   4b. ГРАНИЦЫ РАЙОНОВ (OpenStreetMap / Overpass API)
    ========================================================== */
-const BOUNDARY_BUFFER_M = 2000;   // радиус буфера вокруг очагов, метры
-const BUFFER_STEPS = 24;          // точек на окружность буфера
+async function loadDistrictBoundaries() {
+  const ids = Object.values(DISTRICT_OSM_IDS);
+  const query = `[out:json];relation(id:${ids.join(',')});out geom;`;
 
-function hull2d(points) {
-  if (points.length < 3) return points.slice();
-  const pts = points.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-  const lower = [];
-  for (const p of pts) {
-    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
-    lower.push(p);
+  let data;
+  try {
+    const resp = await fetch('https://overpass-api.de/api/interpreter', {
+      method: 'POST',
+      body: query
+    });
+    if (!resp.ok) throw new Error('Overpass HTTP ' + resp.status);
+    data = await resp.json();
+  } catch (e) {
+    console.warn('Не удалось загрузить границы районов', e);
+    return;
   }
-  const upper = [];
-  for (let i = pts.length - 1; i >= 0; i--) {
-    const p = pts[i];
-    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
-    upper.push(p);
-  }
-  lower.pop(); upper.pop();
-  return lower.concat(upper);
-}
 
-function bufferedHull(latlngs, bufferM) {
-  const ring = [];
-  latlngs.forEach(([lat, lng]) => {
-    const dLat = bufferM / 111320;
-    const dLng = bufferM / (111320 * Math.cos(lat * Math.PI / 180) || 1);
-    for (let i = 0; i < BUFFER_STEPS; i++) {
-      const a = (2 * Math.PI * i) / BUFFER_STEPS;
-      ring.push([lng + dLng * Math.cos(a), lat + dLat * Math.sin(a)]); // [x = lng, y = lat]
+  if (!data.elements) return;
+
+  const nameById = new Map();
+  Object.entries(DISTRICT_OSM_IDS).forEach(([name, id]) => nameById.set(id, name));
+
+  data.elements.forEach(el => {
+    const districtName = nameById.get(el.id) || (el.tags && el.tags.name);
+    if (!districtName) return;
+
+    const key = normalizeDistrictName(districtName);
+    let matchedDistrict = null;
+    for (const d of state.districtColor.keys()) {
+      if (normalizeDistrictName(d) === key) { matchedDistrict = d; break; }
     }
-  });
-  return hull2d(ring).map(([lng, lat]) => [lat, lng]);
-}
+    if (!matchedDistrict) {
+      for (const d of state.districtColor.keys()) {
+        if (normalizeDistrictName(d).includes(key) || key.includes(normalizeDistrictName(d))) {
+          matchedDistrict = d; break;
+        }
+      }
+    }
+    if (!matchedDistrict) return;
 
-function buildDistrictBoundaries() {
-  districtsLayer.clearLayers();
-  state.districtPolys = new Map();
+    const color = state.districtColor.get(matchedDistrict) || '#6b7280';
 
-  const byDistrict = new Map();
-  state.records.forEach(r => {
-    if (!byDistrict.has(r.district)) byDistrict.set(r.district, []);
-    byDistrict.get(r.district).push(r.ll);
-  });
+    const outers = (el.members || []).filter(m => m.role === 'outer' && m.geometry);
+    const polygons = [];
 
-  byDistrict.forEach((pts, district) => {
-    const hull = bufferedHull(pts, BOUNDARY_BUFFER_M);
-    if (hull.length < 3) return;
+    outers.forEach(member => {
+      const latlngs = member.geometry
+        .filter(p => p && typeof p.lat === 'number' && typeof p.lon === 'number')
+        .map(p => [p.lat, p.lon]);
+      if (latlngs.length < 3) return;
 
-    const color = state.districtColor.get(district) || '#6b7280';
-    const poly = L.polygon(hull, {
-      pane: 'districtPane',
-      color,
-      weight: 2.5,
-      opacity: 0.85,
-      lineJoin: 'round',
-      fillColor: color,
-      fillOpacity: 0.10,
-      interactive: false
+      const poly = L.polygon(latlngs, {
+        pane: 'districtPane',
+        color,
+        weight: 2.5,
+        opacity: 0.85,
+        lineJoin: 'round',
+        fillColor: color,
+        fillOpacity: 0.10,
+        interactive: false
+      });
+      polygons.push(poly);
+      districtsLayer.addLayer(poly);
     });
 
-    districtsLayer.addLayer(poly);
-    state.districtPolys.set(district, poly);
+    if (polygons.length) {
+      if (!state.districtPolys.has(matchedDistrict)) state.districtPolys.set(matchedDistrict, []);
+      state.districtPolys.get(matchedDistrict).push(...polygons);
+    }
   });
+
+  updateDistrictBoundaries();
 }
 
 function updateDistrictBoundaries() {
   if (!state.districtPolys) return;
-  state.districtPolys.forEach((poly, district) => {
+  state.districtPolys.forEach((polys, district) => {
     const color = state.districtColor.get(district) || '#6b7280';
-    poly.setStyle({ color, fillColor: color });
-
     const visible = state.boundariesOn && state.districtOn.get(district) !== false;
-    if (visible && !districtsLayer.hasLayer(poly)) districtsLayer.addLayer(poly);
-    if (!visible && districtsLayer.hasLayer(poly)) districtsLayer.removeLayer(poly);
+
+    polys.forEach(poly => {
+      poly.setStyle({ color, fillColor: color });
+      if (visible && !districtsLayer.hasLayer(poly)) districtsLayer.addLayer(poly);
+      if (!visible && districtsLayer.hasLayer(poly)) districtsLayer.removeLayer(poly);
+    });
   });
 }
 
@@ -577,16 +600,18 @@ function boot() {
   setStatus(parts.join(' · '));
 
   buildColors();
-  buildDistrictBoundaries();
   buildMarkers();
   buildLegend();
   buildOrgList();
   fitAll();
+
+  /* Границы загружаются асинхронно, после отрисовки маркеров */
+  loadDistrictBoundaries();
 }
 
 document.getElementById('fitBtn').onclick = fitAll;
 document.getElementById('resetBtn').onclick = resetColors;
-document.getElementById('boundsToggle').onchange = (e) => {
+document.getElementById('boundariesToggle').onchange = (e) => {
   state.boundariesOn = e.target.checked;
   updateDistrictBoundaries();
 };
