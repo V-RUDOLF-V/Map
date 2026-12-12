@@ -1,0 +1,11 @@
+{
+  "name": "map-ochagov",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/build.js"
+  },
+  "dependencies": {
+    "xlsx": "^0.18.5"
+  }
+}

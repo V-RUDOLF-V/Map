@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Интерактивная карта очагов</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  #app { display: flex; height: 100%; }
+
+  #sidebar {
+    width: 360px; min-width: 300px; height: 100%;
+    overflow-y: auto; background: #111827; color: #e5e7eb;
+    padding: 16px; display: flex; flex-direction: column; gap: 14px;
+  }
+  #sidebar h1 { font-size: 17px; margin: 0; letter-spacing: .2px; }
+  #sidebar h2 { font-size: 13px; margin: 0 0 8px; text-transform: uppercase; letter-spacing: .6px; color: #9ca3af; }
+
+  .status { font-size: 12.5px; line-height: 1.45; color: #9ca3af; padding: 8px 10px; background: #0b1220; border: 1px solid #1f2937; border-radius: 8px; }
+  .status.error { color: #fca5a5; }
+  .status b { color: #e5e7eb; font-weight: 600; }
+  .status .warn { color: #fbbf24; }
+
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+  button {
+    background: #1f2937; color: #e5e7eb; border: 1px solid #374151;
+    padding: 7px 12px; border-radius: 8px; font-size: 12.5px; cursor: pointer;
+  }
+  button:hover { background: #374151; }
+
+  .legend-section { border-top: 1px solid #1f2937; padding-top: 12px; }
+  .legend-head { display: flex; justify-content: space-between; align-items: baseline; }
+  .legend-head a { font-size: 11px; color: #60a5fa; cursor: pointer; text-decoration: none; }
+  .legend-head a:hover { text-decoration: underline; }
+
+  .legend-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 12.5px; }
+  .legend-row input[type="checkbox"] { accent-color: #3b82f6; cursor: pointer; }
+  .legend-row input[type="color"] {
+    width: 20px; height: 20px; padding: 0; border: none; border-radius: 50%;
+    background: none; cursor: pointer; overflow: hidden; flex: none;
+  }
+  .legend-row input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+  .legend-row input[type="color"]::-webkit-color-swatch { border: 2px solid #0b1220; border-radius: 50%; }
+  .legend-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .legend-row.off .legend-name { color: #6b7280; text-decoration: line-through; }
+  .legend-count { color: #6b7280; font-variant-numeric: tabular-nums; }
+
+  .org-list { display: flex; flex-direction: column; gap: 4px; max-height: 480px; overflow-y: auto; }
+
+  .org-item {
+    font-size: 12.5px; color: #d1d5db; line-height: 1.35;
+    border: 1px solid #1f2937; border-radius: 8px;
+    background: #0b1220; overflow: hidden;
+  }
+  .org-item.open { border-color: #374151; background: #0f1725; }
+
+  .org-header {
+    display: flex; flex-direction: column; gap: 4px;
+    padding: 7px 9px; cursor: pointer; position: relative;
+    transition: background .12s;
+  }
+  .org-header:hover { background: #1f2937; }
+
+  .org-top { display: flex; align-items: center; gap: 6px; }
+  .org-chevron {
+    flex: none; width: 12px; text-align: center; color: #6b7280;
+    transition: transform .15s; font-size: 10px; line-height: 1;
+  }
+  .org-item.open .org-chevron { transform: rotate(90deg); color: #60a5fa; }
+
+  .org-name {
+    flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-weight: 600; color: #e5e7eb;
+  }
+  .org-item.open .org-name { color: #fff; }
+
+  .org-meta { display: flex; gap: 6px 10px; flex-wrap: wrap; font-size: 11px; padding-left: 18px; }
+  .org-badge { display: inline-flex; align-items: center; gap: 4px; color: #9ca3af; }
+  .org-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
+
+  .org-details {
+    display: none; padding: 6px 9px 9px 27px;
+    border-top: 1px dashed #1f2937;
+    flex-direction: column; gap: 6px;
+  }
+  .org-item.open .org-details { display: flex; }
+
+  .org-facts { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 11.5px; }
+  .org-facts .k { color: #6b7280; white-space: nowrap; }
+  .org-facts .v { color: #d1d5db; }
+  .org-item.open .org-facts .v { color: #e5e7eb; }
+
+  .org-classes { font-size: 11.5px; color: #9ca3af; display: flex; flex-direction: column; gap: 1px; }
+  .org-classes .k { color: #6b7280; }
+  .org-classes .v { color: #d1d5db; word-break: break-word; }
+  .org-item.open .org-classes .v { color: #e5e7eb; }
+
+  .org-action {
+    align-self: flex-start; margin-top: 2px;
+    background: #1f2937; color: #93c5fd; border: 1px solid #374151;
+    padding: 4px 10px; border-radius: 6px; font-size: 11px; cursor: pointer;
+  }
+  .org-action:hover { background: #374151; color: #dbeafe; }
+
+  #map { flex: 1; height: 100%; background: #e5e7eb; }
+  .leaflet-popup-content { margin: 12px 14px; font-size: 12.5px; }
+  .popup-title { font-weight: 700; font-size: 14px; margin-bottom: 6px; color: #111827; }
+  .popup table { border-collapse: collapse; width: 100%; }
+  .popup th {
+    text-align: left; font-weight: 600; color: #6b7280;
+    padding: 2px 10px 2px 0; vertical-align: top; white-space: nowrap;
+  }
+  .popup td { padding: 2px 0; color: #111827; }
+  .popup .coords { margin-top: 6px; color: #9ca3af; font-size: 11.5px; }
+
+  @media (max-width: 760px) {
+    #app { flex-direction: column-reverse; }
+    #sidebar { width: 100%; height: 55%; }
+    #map { height: 45%; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar">
+    <h1>Очаги инфекционных заболеваний</h1>
+    <div class="status" id="status">Загрузка данных...</div>
+    <div class="controls">
+      <button id="fitBtn">Показать все метки</button>
+      <button id="resetBtn">Сбросить цвета</button>
+    </div>
+    <div id="legend"></div>
+    <div class="legend-section" id="orgSection" style="display:none;">
+      <div class="legend-head">
+        <h2>Учреждения</h2>
+        <span>
+          <a id="expandAll">развернуть</a>
+          <a id="collapseAll" style="margin-left:8px">свернуть</a>
+        </span>
+      </div>
+      <div class="org-list" id="orgList"></div>
+    </div>
+  </aside>
+  <main id="map"></main>
+</div>
+
+<script>/*__DATA__*/</script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+/* ==========================================================
+   1. КАРТА
+   ========================================================== */
+const map = L.map('map', { zoomControl: true }).setView([45.7, 39.0], 9);
+
+L.tileLayer(
+  'https://core-renderer-tiles.maps.yandex.net/tiles?l=map&x={x}&y={y}&z={z}&scale=1&lang=ru_RU&projection=web_mercator',
+  { maxZoom: 21, maxNativeZoom: 21, attribution: '© Яндекс.Карты' }
+).addTo(map);
+
+const markersLayer = L.layerGroup().addTo(map);
+
+/* ==========================================================
+   2. СОСТОЯНИЕ
+   ========================================================== */
+const PALETTE_BORDER = ['#e63946', '#1d3557', '#2a9d8f', '#f4a261', '#6a4c93', '#bc6c25', '#0b7285', '#c9184a', '#386641', '#495057'];
+const PALETTE_FILL   = ['#ff595e', '#ffca3a', '#8ac926', '#1982c4', '#6a4c93', '#ff924c', '#4cc9f0', '#f72585', '#43aa8b', '#adb5bd'];
+
+const state = {
+  records: (window.__DATA__ || []).slice(),
+  meta: window.__META__ || {},
+  layers: [],
+  districtColor: new Map(),
+  nosologyColor: new Map(),
+  districtOn: new Map(),
+  nosologyOn: new Map()
+};
+
+const COLORS_KEY = 'map-colors:v1';
+
+/* ==========================================================
+   3. ВСПОМОГАТЕЛЬНОЕ
+   ========================================================== */
+function esc(v) {
+  return String(v == null ? '' : v)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function hslToHex(h, s, l) {
+  s /= 100; l /= 100;
+  const k = n => (n + h / 30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  const hx = x => Math.round(255 * x).toString(16).padStart(2, '0');
+  return '#' + hx(f(0)) + hx(f(8)) + hx(f(4));
+}
+
+function colorFor(i, palette) {
+  return i < palette.length ? palette[i] : hslToHex((i * 57) % 360, 68, 48);
+}
+
+function radiusFor(rec) {
+  const n = parseInt(rec.total, 10);
+  const k = isFinite(n) && n > 0 ? n : 1;
+  return 8 + Math.min(6, k * 2);
+}
+
+function loadSavedColors() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(COLORS_KEY) || '{}');
+    if (saved.districts) {
+      Object.keys(saved.districts).forEach(k => {
+        if (state.districtColor.has(k)) state.districtColor.set(k, saved.districts[k]);
+      });
+    }
+    if (saved.nosologies) {
+      Object.keys(saved.nosologies).forEach(k => {
+        if (state.nosologyColor.has(k)) state.nosologyColor.set(k, saved.nosologies[k]);
+      });
+    }
+  } catch (e) { console.warn('Не удалось восстановить цвета', e); }
+}
+
+function saveColors() {
+  try {
+    const data = {
+      districts: Object.fromEntries(state.districtColor),
+      nosologies: Object.fromEntries(state.nosologyColor)
+    };
+    localStorage.setItem(COLORS_KEY, JSON.stringify(data));
+  } catch (e) {}
+}
+
+/* ==========================================================
+   4. ЦВЕТА / МЕТКИ
+   ========================================================== */
+function buildColors() {
+  const districts = [...new Set(state.records.map(r => r.district))];
+  const nosologies = [...new Set(state.records.map(r => r.nosology))];
+  state.districtColor = new Map(districts.map((d, i) => [d, colorFor(i, PALETTE_BORDER)]));
+  state.nosologyColor = new Map(nosologies.map((n, i) => [n, colorFor(i, PALETTE_FILL)]));
+  state.districtOn = new Map(districts.map(d => [d, true]));
+  state.nosologyOn = new Map(nosologies.map(n => [n, true]));
+  loadSavedColors();
+}
+
+function popupHtml(rec) {
+  const rows = [
+    ['Район', rec.district],
+    ['Учреждение', rec.org],
+    ['Нозология', rec.nosology],
+    ['Случаев всего', rec.total],
+    ['Действующих', rec.active],
+    ['Дата открытия очага', rec.openDate],
+    ['Дата закрытия очага', rec.closeDate],
+    ['Классы / группы', rec.classes],
+    ['Расшифровка', rec.decode],
+    ['Закрытие класса', rec.classClose],
+    ['Отбор проб', rec.samples]
+  ].filter(([k, v]) => v !== '' && v != null);
+
+  return `<div class="popup">
+    <div class="popup-title">${esc(rec.org || rec.district)}</div>
+    <table>${rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table>
+    <div class="coords">${rec.ll[0].toFixed(6)}, ${rec.ll[1].toFixed(6)}</div>
+  </div>`;
+}
+
+function buildMarkers() {
+  markersLayer.clearLayers();
+  state.layers = state.records.map(rec => {
+    const marker = L.circleMarker(rec.ll, {
+      radius: radiusFor(rec),
+      color: state.districtColor.get(rec.district),
+      weight: 3,
+      opacity: 1,
+      fillColor: state.nosologyColor.get(rec.nosology),
+      fillOpacity: 0.85
+    });
+    marker.bindPopup(popupHtml(rec), { maxWidth: 340 });
+    marker.bindTooltip(`${rec.org || rec.district} — ${rec.nosology}`, { direction: 'top', offset: [0, -6] });
+    markersLayer.addLayer(marker);
+    return { rec, marker };
+  });
+  refresh();
+}
+
+function refresh() {
+  state.layers.forEach(({ rec, marker }) => {
+    marker.setStyle({
+      color: state.districtColor.get(rec.district),
+      fillColor: state.nosologyColor.get(rec.nosology)
+    });
+    const visible = state.districtOn.get(rec.district) !== false &&
+                    state.nosologyOn.get(rec.nosology) !== false;
+    if (visible && !markersLayer.hasLayer(marker)) markersLayer.addLayer(marker);
+    if (!visible && markersLayer.hasLayer(marker)) markersLayer.removeLayer(marker);
+  });
+  updateOrgListColors();
+}
+
+/* ==========================================================
+   5. ЛЕГЕНДА
+   ========================================================== */
+function buildLegend() {
+  const legend = document.getElementById('legend');
+  legend.innerHTML = '';
+  if (!state.records.length) return;
+
+  const dCount = new Map(), nCount = new Map();
+  state.records.forEach(r => {
+    dCount.set(r.district, (dCount.get(r.district) || 0) + 1);
+    nCount.set(r.nosology, (nCount.get(r.nosology) || 0) + 1);
+  });
+
+  legend.appendChild(section('Обводка — район', dCount, state.districtColor, state.districtOn));
+  legend.appendChild(section('Заливка — нозология', nCount, state.nosologyColor, state.nosologyOn));
+}
+
+function section(title, counts, colorMap, onMap) {
+  const wrap = document.createElement('div');
+  wrap.className = 'legend-section';
+
+  const head = document.createElement('div');
+  head.className = 'legend-head';
+  head.innerHTML = `<h2>${esc(title)}</h2>`;
+
+  const links = document.createElement('span');
+  const all = document.createElement('a'); all.textContent = 'все';
+  const none = document.createElement('a'); none.textContent = 'нет';
+  none.style.marginLeft = '8px';
+
+  const setAll = val => {
+    [...counts.keys()].forEach(k => onMap.set(k, val));
+    wrap.querySelectorAll('.legend-row').forEach(row => {
+      const name = row.dataset.name;
+      row.classList.toggle('off', !onMap.get(name));
+      row.querySelector('input[type="checkbox"]').checked = onMap.get(name);
+    });
+    refresh();
+    updateOrgListVisibility();
+  };
+
+  all.onclick = () => setAll(true);
+  none.onclick = () => setAll(false);
+
+  links.append(all, none);
+  head.appendChild(links);
+  wrap.appendChild(head);
+
+  [...counts.keys()].sort((a, b) => a.localeCompare(b, 'ru')).forEach(name => {
+    const row = document.createElement('div');
+    row.className = 'legend-row';
+    row.dataset.name = name;
+
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = true;
+    cb.onchange = () => {
+      onMap.set(name, cb.checked);
+      row.classList.toggle('off', !cb.checked);
+      refresh();
+      updateOrgListVisibility();
+    };
+
+    const col = document.createElement('input');
+    col.type = 'color';
+    col.value = colorMap.get(name);
+    col.title = 'Изменить цвет';
+    col.oninput = () => {
+      colorMap.set(name, col.value);
+      saveColors();
+      refresh();
+    };
+
+    const nm = document.createElement('span');
+    nm.className = 'legend-name';
+    nm.textContent = name;
+    nm.title = name;
+
+    const ct = document.createElement('span');
+    ct.className = 'legend-count';
+    ct.textContent = counts.get(name);
+
+    row.append(cb, col, nm, ct);
+    wrap.appendChild(row);
+  });
+
+  return wrap;
+}
+
+/* ==========================================================
+   6. СПИСОК УЧРЕЖДЕНИЙ — АККОРДЕОН
+   ========================================================== */
+function buildOrgList() {
+  const sectionEl = document.getElementById('orgSection');
+  const list = document.getElementById('orgList');
+  list.innerHTML = '';
+  if (!state.records.length) {
+    sectionEl.style.display = 'none';
+    return;
+  }
+  sectionEl.style.display = '';
+
+  state.records.forEach((rec, i) => {
+    const item = document.createElement('div');
+    item.className = 'org-item';
+    item.dataset.idx = i;
+
+    const header = document.createElement('div');
+    header.className = 'org-header';
+
+    const top = document.createElement('div');
+    top.className = 'org-top';
+
+    const chevron = document.createElement('span');
+    chevron.className = 'org-chevron';
+    chevron.textContent = '▶';
+
+    const name = document.createElement('div');
+    name.className = 'org-name';
+    name.textContent = rec.org || 'Без названия';
+    name.title = name.textContent;
+
+    top.append(chevron, name);
+
+    const meta = document.createElement('div');
+    meta.className = 'org-meta';
+
+    const dBadge = document.createElement('span');
+    dBadge.className = 'org-badge org-district';
+    const dDot = document.createElement('span'); dDot.className = 'org-dot';
+    const dTxt = document.createElement('span'); dTxt.textContent = rec.district;
+    dBadge.append(dDot, dTxt);
+
+    const nBadge = document.createElement('span');
+    nBadge.className = 'org-badge org-nosology';
+    const nDot = document.createElement('span'); nDot.className = 'org-dot';
+    const nTxt = document.createElement('span'); nTxt.textContent = rec.nosology;
+    nBadge.append(nDot, nTxt);
+
+    meta.append(dBadge, nBadge);
+    header.append(top, meta);
+    header.onclick = () => item.classList.toggle('open');
+
+    const details = document.createElement('div');
+    details.className = 'org-details';
+
+    const facts = document.createElement('div');
+    facts.className = 'org-facts';
+    const addFact = (k, v) => {
+      if (v == null || v === '') return;
+      const kEl = document.createElement('span'); kEl.className = 'k'; kEl.textContent = k;
+      const vEl = document.createElement('span'); vEl.className = 'v'; vEl.textContent = v;
+      facts.append(kEl, vEl);
+    };
+    addFact('Открыт', rec.openDate);
+    addFact('Закрыт', rec.closeDate);
+    addFact('Случаев', rec.total);
+    if (rec.active !== '' && rec.active != null) addFact('Действующих', rec.active);
+
+    if (facts.children.length) details.appendChild(facts);
+
+    if (rec.classes && String(rec.classes).trim() !== '') {
+      const cls = document.createElement('div');
+      cls.className = 'org-classes';
+      const k = document.createElement('span'); k.className = 'k'; k.textContent = 'Классы / группы';
+      const v = document.createElement('span'); v.className = 'v'; v.textContent = rec.classes;
+      cls.appendChild(k); cls.appendChild(v);
+      details.appendChild(cls);
+    }
+
+    const action = document.createElement('button');
+    action.className = 'org-action';
+    action.textContent = 'Показать на карте';
+    action.onclick = (e) => {
+      e.stopPropagation();
+      const m = state.layers[i];
+      if (!m || !markersLayer.hasLayer(m.marker)) return;
+      map.setView(rec.ll, Math.max(map.getZoom(), 13), { animate: true });
+      m.marker.openPopup();
+    };
+    details.appendChild(action);
+
+    item.appendChild(header);
+    item.appendChild(details);
+    list.appendChild(item);
+  });
+
+  updateOrgListColors();
+
+  document.getElementById('expandAll').onclick = () => {
+    document.querySelectorAll('#orgList .org-item').forEach(el => el.classList.add('open'));
+  };
+  document.getElementById('collapseAll').onclick = () => {
+    document.querySelectorAll('#orgList .org-item').forEach(el => el.classList.remove('open'));
+  };
+}
+
+function updateOrgListColors() {
+  const list = document.getElementById('orgList');
+  if (!list) return;
+  [...list.children].forEach(item => {
+    const idx = +item.dataset.idx;
+    const rec = state.records[idx];
+    if (!rec) return;
+    const dDot = item.querySelector('.org-district .org-dot');
+    const nDot = item.querySelector('.org-nosology .org-dot');
+    if (dDot) dDot.style.background = state.districtColor.get(rec.district);
+    if (nDot) nDot.style.background = state.nosologyColor.get(rec.nosology);
+  });
+}
+
+function updateOrgListVisibility() {
+  const list = document.getElementById('orgList');
+  if (!list) return;
+  [...list.children].forEach(item => {
+    const idx = +item.dataset.idx;
+    const rec = state.records[idx];
+    if (!rec) { item.style.display = 'none'; return; }
+    const visible = state.districtOn.get(rec.district) !== false &&
+                    state.nosologyOn.get(rec.nosology) !== false;
+    item.style.display = visible ? '' : 'none';
+  });
+}
+
+/* ==========================================================
+   7. СЕРВИС
+   ========================================================== */
+function setStatus(html, isError) {
+  const el = document.getElementById('status');
+  el.innerHTML = html;
+  el.classList.toggle('error', !!isError);
+}
+
+function fitAll() {
+  const visible = state.layers.map(l => l.marker).filter(m => markersLayer.hasLayer(m));
+  if (!visible.length) return;
+  map.fitBounds(L.featureGroup(visible).getBounds(), { padding: [40, 40], maxZoom: 13 });
+}
+
+function resetColors() {
+  if (!confirm('Сбросить сохранённые цвета обводки и заливки?')) return;
+  try { localStorage.removeItem(COLORS_KEY); } catch (e) {}
+  buildColors();
+  refresh();
+  buildLegend();
+  updateOrgListColors();
+}
+
+/* ==========================================================
+   8. СТАРТ
+   ========================================================== */
+function boot() {
+  // Статус из метаданных сборки
+  const meta = state.meta;
+  const built = meta.builtAt
+    ? new Date(meta.builtAt).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })
+    : '—';
+
+  if (!state.records.length) {
+    setStatus('Нет данных. Добавьте <b>data/ochagi.xlsx</b> в репозиторий и запушьте.', true);
+    return;
+  }
+
+  const parts = [
+    `Сборка: <b>${esc(built)}</b>`,
+    `записей: <b>${state.records.length}</b>`
+  ];
+  if (meta.geocoded) parts.push(`геокодировано: <b>${meta.geocoded}</b>`);
+  if (meta.skipped)  parts.push(`<span class="warn">пропущено без координат: <b>${meta.skipped}</b></span>`);
+  setStatus(parts.join(' · '));
+
+  buildColors();
+  buildMarkers();
+  buildLegend();
+  buildOrgList();
+  fitAll();
+}
+
+document.getElementById('fitBtn').onclick = fitAll;
+document.getElementById('resetBtn').onclick = resetColors;
+
+boot();
+</script>
+</body>
+</html>
