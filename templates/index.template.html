@@ -47,15 +47,26 @@
 
   .legend-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 12.5px; }
   .legend-row input[type="checkbox"] { accent-color: #3b82f6; cursor: pointer; }
-  .legend-row input[type="color"] {
-    width: 20px; height: 20px; padding: 0; border: none; border-radius: 50%;
-    background: none; cursor: pointer; overflow: hidden; flex: none;
-  }
-  .legend-row input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
-  .legend-row input[type="color"]::-webkit-color-swatch { border: 2px solid #0b1220; border-radius: 50%; }
+  .legend-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
   .legend-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .legend-row.off .legend-name { color: #6b7280; text-decoration: line-through; }
   .legend-count { color: #6b7280; font-variant-numeric: tabular-nums; }
+
+  /* Плоский список учреждений в сайдбаре */
+  .org-list { display: flex; flex-direction: column; gap: 4px; max-height: 480px; overflow-y: auto; }
+  .org-item {
+    font-size: 12.5px; color: #d1d5db; line-height: 1.35;
+    border: 1px solid #1f2937; border-radius: 8px;
+    background: #0b1220; padding: 8px 10px;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .org-name {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-weight: 600; color: #e5e7eb;
+  }
+  .org-meta { display: flex; gap: 6px 12px; flex-wrap: wrap; font-size: 11px; }
+  .org-badge { display: inline-flex; align-items: center; gap: 4px; color: #9ca3af; }
+  .org-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
 
   /* Карта + плавающие панели */
   #mapWrap { flex: 1; position: relative; overflow: hidden; }
@@ -71,7 +82,7 @@
   .popup td { padding: 2px 0; color: #111827; }
   .popup .coords { margin-top: 6px; color: #9ca3af; font-size: 11.5px; }
 
-  /* ---------- Плавающая легенда ---------- */
+  /* ---------- Плавающая легенда (из ochagi_map111.html) ---------- */
   #floatLegend {
     position: absolute; top: 12px; left: 12px;
     width: 310px; max-height: calc(100% - 64px); overflow-y: auto;
@@ -105,7 +116,7 @@
   #floatLegend .item a:hover { text-decoration: underline; }
   #floatLegend .item .meta { color: #888; font-size: 11px; }
 
-  /* ---------- Карточка деталей ---------- */
+  /* ---------- Карточка деталей (из ochagi_map111.html) ---------- */
   #detailCard {
     position: absolute; top: 12px; right: 12px;
     width: 350px; max-height: calc(100% - 24px); overflow-y: auto;
@@ -156,7 +167,14 @@
     </label>
     <div class="bounds-status" id="boundsStatus">Загрузка границ…</div>
     <div id="legend"></div>
+    <div class="legend-section" id="orgSection" style="display:none;">
+      <div class="legend-head">
+        <h2>Учреждения</h2>
+      </div>
+      <div class="org-list" id="orgList"></div>
+    </div>
   </aside>
+
   <main id="mapWrap">
     <div id="map"></div>
     <div id="floatLegend"></div>
@@ -335,8 +353,9 @@ function refresh() {
     if (!visible && markersLayer.hasLayer(marker)) markersLayer.removeLayer(marker);
   });
   updateDistrictBoundaries();
+  updateLegendDots();
   updateFloatLegendDots();
-  syncLegendColors();
+  updateOrgListColors();
 }
 
 /* ==========================================================
@@ -417,7 +436,7 @@ function updateDistrictBoundaries() {
 }
 
 /* ==========================================================
-   5. ЛЕГЕНДА В САЙДБАРЕ (чекбоксы-фильтры + цветные пикеры)
+   5. ЛЕГЕНДА В САЙДБАРЕ (чекбоксы-фильтры + цветные точки)
    ========================================================== */
 function buildLegend() {
   const legend = document.getElementById('legend');
@@ -455,6 +474,7 @@ function section(title, counts, colorMap, onMap) {
       row.querySelector('input[type="checkbox"]').checked = onMap.get(name);
     });
     refresh();
+    updateOrgListVisibility();
   };
 
   all.onclick = () => setAll(true);
@@ -476,17 +496,12 @@ function section(title, counts, colorMap, onMap) {
       onMap.set(name, cb.checked);
       row.classList.toggle('off', !cb.checked);
       refresh();
+      updateOrgListVisibility();
     };
 
-    const col = document.createElement('input');
-    col.type = 'color';
-    col.value = colorMap.get(name);
-    col.title = 'Изменить цвет';
-    col.oninput = () => {
-      colorMap.set(name, col.value);
-      saveColors();
-      refresh();
-    };
+    const dot = document.createElement('span');
+    dot.className = 'legend-dot';
+    dot.style.background = colorMap.get(name) || '#888';
 
     const nm = document.createElement('span');
     nm.className = 'legend-name';
@@ -497,34 +512,25 @@ function section(title, counts, colorMap, onMap) {
     ct.className = 'legend-count';
     ct.textContent = counts.get(name);
 
-    row.append(cb, col, nm, ct);
+    row.append(cb, dot, nm, ct);
     wrap.appendChild(row);
   });
 
   return wrap;
 }
 
-/* Синхронизация цветов между сайдбаром и плавающей легендой */
-function syncLegendColors() {
+function updateLegendDots() {
   document.querySelectorAll('#legend .legend-row').forEach(row => {
     const name = row.dataset.name;
-    const inp = row.querySelector('input[type=color]');
-    if (!inp) return;
+    const dot = row.querySelector('.legend-dot');
+    if (!dot) return;
     const c = state.districtColor.get(name) || state.nosologyColor.get(name);
-    if (c && inp.value !== c) inp.value = c;
-  });
-  document.querySelectorAll('#floatLegend .dcol').forEach(inp => {
-    const c = state.districtColor.get(inp.dataset.d);
-    if (c && inp.value !== c) inp.value = c;
-  });
-  document.querySelectorAll('#floatLegend .ncol').forEach(inp => {
-    const c = state.nosologyColor.get(inp.dataset.n);
-    if (c && inp.value !== c) inp.value = c;
+    if (c) dot.style.background = c;
   });
 }
 
 /* ==========================================================
-   6. ПЛАВАЮЩАЯ ЛЕГЕНДА (из index.template1.html)
+   6. ПЛАВАЮЩАЯ ЛЕГЕНДА (из ochagi_map111.html)
    ========================================================== */
 function buildFloatLegend() {
   const el = document.getElementById('floatLegend');
@@ -591,7 +597,7 @@ function updateFloatLegendDots() {
 }
 
 /* ==========================================================
-   7. КАРТОЧКА ДЕТАЛЕЙ (из index.template1.html)
+   7. КАРТОЧКА ДЕТАЛЕЙ (из ochagi_map111.html)
    ========================================================== */
 function showDetailCard(idx) {
   const rec = state.records[idx];
@@ -634,7 +640,77 @@ function showOnMap(idx) {
 }
 
 /* ==========================================================
-   8. СЕРВИС
+   8. СПИСОК УЧРЕЖДЕНИЙ В САЙДБАРЕ
+   ========================================================== */
+function buildOrgList() {
+  const sectionEl = document.getElementById('orgSection');
+  const list = document.getElementById('orgList');
+  list.innerHTML = '';
+  if (!state.records.length) { sectionEl.style.display = 'none'; return; }
+  sectionEl.style.display = '';
+
+  state.records.forEach((rec, i) => {
+    const item = document.createElement('div');
+    item.className = 'org-item';
+    item.dataset.idx = i;
+
+    const name = document.createElement('div');
+    name.className = 'org-name';
+    name.textContent = rec.org || 'Без названия';
+    name.title = name.textContent;
+
+    const meta = document.createElement('div');
+    meta.className = 'org-meta';
+
+    const dBadge = document.createElement('span');
+    dBadge.className = 'org-badge org-district';
+    const dDot = document.createElement('span'); dDot.className = 'org-dot';
+    const dTxt = document.createElement('span'); dTxt.textContent = rec.district;
+    dBadge.append(dDot, dTxt);
+
+    const nBadge = document.createElement('span');
+    nBadge.className = 'org-badge org-nosology';
+    const nDot = document.createElement('span'); nDot.className = 'org-dot';
+    const nTxt = document.createElement('span'); nTxt.textContent = rec.nosology;
+    nBadge.append(nDot, nTxt);
+
+    meta.append(dBadge, nBadge);
+    item.append(name, meta);
+    list.appendChild(item);
+  });
+
+  updateOrgListColors();
+}
+
+function updateOrgListColors() {
+  const list = document.getElementById('orgList');
+  if (!list) return;
+  [...list.children].forEach(item => {
+    const idx = +item.dataset.idx;
+    const rec = state.records[idx];
+    if (!rec) return;
+    const dDot = item.querySelector('.org-district .org-dot');
+    const nDot = item.querySelector('.org-nosology .org-dot');
+    if (dDot) dDot.style.background = state.districtColor.get(rec.district);
+    if (nDot) nDot.style.background = state.nosologyColor.get(rec.nosology);
+  });
+}
+
+function updateOrgListVisibility() {
+  const list = document.getElementById('orgList');
+  if (!list) return;
+  [...list.children].forEach(item => {
+    const idx = +item.dataset.idx;
+    const rec = state.records[idx];
+    if (!rec) { item.style.display = 'none'; return; }
+    const visible = state.districtOn.get(rec.district) !== false &&
+                    state.nosologyOn.get(rec.nosology) !== false;
+    item.style.display = visible ? '' : 'none';
+  });
+}
+
+/* ==========================================================
+   9. СЕРВИС
    ========================================================== */
 function setStatus(html, isError) {
   const el = document.getElementById('status');
@@ -655,10 +731,11 @@ function resetColors() {
   refresh();
   buildLegend();
   buildFloatLegend();
+  updateOrgListColors();
 }
 
 /* ==========================================================
-   9. ОБРАБОТЧИКИ ПЛАВАЮЩЕЙ ЛЕГЕНДЫ И КАРТОЧКИ
+   10. ОБРАБОТЧИКИ ПЛАВАЮЩЕЙ ЛЕГЕНДЫ И КАРТОЧКИ
    ========================================================== */
 document.getElementById('floatLegend').addEventListener('input', (e) => {
   if (e.target.classList.contains('dcol')) {
@@ -687,7 +764,7 @@ document.getElementById('detailCard').addEventListener('click', (e) => {
 });
 
 /* ==========================================================
-   10. СТАРТ
+   11. СТАРТ
    ========================================================== */
 function boot() {
   const meta = state.meta;
@@ -711,10 +788,9 @@ function boot() {
   buildColors();
   buildMarkers();
   buildLegend();
+  buildOrgList();
   buildFloatLegend();
   fitAll();
-
-  /* Границы районов загружаются асинхронно */
   loadDistrictBoundaries();
 }
 
