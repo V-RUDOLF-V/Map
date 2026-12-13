@@ -30,14 +30,7 @@
   }
   button:hover { background: #374151; }
 
-  /* Переключатель границ + статус загрузки */
-  .toggle {
-    display: flex; align-items: center; gap: 7px;
-    font-size: 12.5px; color: #9ca3af; cursor: pointer; user-select: none;
-    margin-top: -6px;
-  }
-  .toggle input[type="checkbox"] { accent-color: #3b82f6; cursor: pointer; }
-  .toggle:hover { color: #e5e7eb; }
+  /* Статус загрузки границ */
   .bounds-status { font-size: 11.5px; color: #7a8194; margin: -6px 0 0 2px; }
   .bounds-status.warn { color: #fbbf24; }
 
@@ -74,6 +67,17 @@
   .legend-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .legend-row.off .legend-name { color: #6b7280; text-decoration: line-through; }
   .legend-count { color: #6b7280; font-variant-numeric: tabular-nums; }
+
+  /* Индикатор границы района — пунктирный квадрат */
+  .boundary-swatch {
+    display: inline-block;
+    width: 14px; height: 14px; flex: none;
+    border: 2px dashed currentColor;
+    border-radius: 3px;
+    box-sizing: border-box;
+    opacity: 0.9;
+  }
+  .legend-row.off .boundary-swatch { opacity: 0.3; }
 
   /* Список учреждений (аккордеон) */
   .org-list { display: flex; flex-direction: column; gap: 6px; max-height: 520px; overflow-y: auto; }
@@ -153,10 +157,6 @@
       <button id="fitBtn">Показать все метки</button>
       <button id="resetBtn">Сбросить цвета</button>
     </div>
-    <label class="toggle" title="Границы административных районов (OpenStreetMap / Nominatim)">
-      <input type="checkbox" id="boundariesToggle" checked />
-      Границы районов
-    </label>
     <div class="bounds-status" id="boundsStatus">Загрузка границ…</div>
     <div id="legend"></div>
     <div class="legend-section" id="orgSection" style="display:none;">
@@ -202,10 +202,10 @@ const state = {
   layers: [],
   districtColor: new Map(),
   nosologyColor: new Map(),
-  districtOn: new Map(),
+  districtOn: new Map(),          // видимость обводки/меток района
+  districtBoundaryOn: new Map(),  // видимость границ района (отдельно)
   nosologyOn: new Map(),
-  districtPolys: new Map(),   // district -> L.GeoJSON с границей района
-  boundariesOn: true
+  districtPolys: new Map()
 };
 
 const COLORS_KEY = 'map-colors:v1';
@@ -275,6 +275,7 @@ function buildColors() {
   state.districtColor = new Map(districts.map((d, i) => [d, colorFor(i, PALETTE_BORDER)]));
   state.nosologyColor = new Map(nosologies.map((n, i) => [n, colorFor(i, PALETTE_FILL)]));
   state.districtOn = new Map(districts.map(d => [d, true]));
+  state.districtBoundaryOn = new Map(districts.map(d => [d, true]));
   state.nosologyOn = new Map(nosologies.map(n => [n, true]));
   loadSavedColors();
 }
@@ -333,6 +334,7 @@ function refresh() {
   });
   updateDistrictBoundaries();
   updateOrgListColors();
+  updateBoundarySwatches();
 }
 
 /* ==========================================================
@@ -389,7 +391,7 @@ async function loadDistrictBoundaries() {
 
       state.districtPolys.set(district, geoLayer);
 
-      if (state.boundariesOn && state.districtOn.get(district) !== false) {
+      if (state.districtBoundaryOn.get(district) !== false) {
         districtsLayer.addLayer(geoLayer);
       }
     } catch (e) {
@@ -414,7 +416,7 @@ function updateDistrictBoundaries() {
   state.districtPolys.forEach((geoLayer, district) => {
     if (!geoLayer) return;
     const color = state.districtColor.get(district) || '#6b7280';
-    const visible = state.boundariesOn && state.districtOn.get(district) !== false;
+    const visible = state.districtBoundaryOn.get(district) !== false;
 
     if (typeof geoLayer.setStyle === 'function') {
       geoLayer.setStyle({ color, fillColor: color });
@@ -422,6 +424,17 @@ function updateDistrictBoundaries() {
 
     if (visible && !districtsLayer.hasLayer(geoLayer)) districtsLayer.addLayer(geoLayer);
     if (!visible && districtsLayer.hasLayer(geoLayer)) districtsLayer.removeLayer(geoLayer);
+  });
+}
+
+/* Синхронизация цвета квадратиков-границ в легенде */
+function updateBoundarySwatches() {
+  document.querySelectorAll('#legend .legend-row[data-kind="boundary"] .boundary-swatch').forEach(sw => {
+    const row = sw.closest('.legend-row');
+    const name = row && row.dataset.name;
+    if (name && state.districtColor.has(name)) {
+      sw.style.color = state.districtColor.get(name);
+    }
   });
 }
 
@@ -439,11 +452,12 @@ function buildLegend() {
     nCount.set(r.nosology, (nCount.get(r.nosology) || 0) + 1);
   });
 
-  legend.appendChild(section('Обводка и границы — район', dCount, state.districtColor, state.districtOn));
-  legend.appendChild(section('Заливка — нозология', nCount, state.nosologyColor, state.nosologyOn));
+  legend.appendChild(section('Обводка — район', dCount, state.districtColor, state.districtOn, 'marker'));
+  legend.appendChild(boundarySection('Границы районов', dCount, state.districtBoundaryOn));
+  legend.appendChild(section('Заливка — нозология', nCount, state.nosologyColor, state.nosologyOn, 'fill'));
 }
 
-function section(title, counts, colorMap, onMap) {
+function section(title, counts, colorMap, onMap, kind) {
   const wrap = document.createElement('div');
   wrap.className = 'legend-section';
 
@@ -478,6 +492,7 @@ function section(title, counts, colorMap, onMap) {
     const row = document.createElement('div');
     row.className = 'legend-row';
     row.dataset.name = name;
+    row.dataset.kind = kind;
 
     const cb = document.createElement('input');
     cb.type = 'checkbox';
@@ -509,6 +524,73 @@ function section(title, counts, colorMap, onMap) {
     ct.textContent = counts.get(name);
 
     row.append(cb, col, nm, ct);
+    wrap.appendChild(row);
+  });
+
+  return wrap;
+}
+
+/* Отдельная секция для границ районов — квадратики вместо кружков цвета */
+function boundarySection(title, counts, onMap) {
+  const wrap = document.createElement('div');
+  wrap.className = 'legend-section';
+
+  const head = document.createElement('div');
+  head.className = 'legend-head';
+  head.innerHTML = `<h2>${esc(title)}</h2>`;
+
+  const links = document.createElement('span');
+  const all = document.createElement('a'); all.textContent = 'все';
+  const none = document.createElement('a'); none.textContent = 'нет';
+  none.style.marginLeft = '8px';
+
+  const setAll = val => {
+    [...counts.keys()].forEach(k => onMap.set(k, val));
+    wrap.querySelectorAll('.legend-row').forEach(row => {
+      const name = row.dataset.name;
+      row.classList.toggle('off', !onMap.get(name));
+      row.querySelector('input[type="checkbox"]').checked = onMap.get(name);
+    });
+    updateDistrictBoundaries();
+  };
+
+  all.onclick = () => setAll(true);
+  none.onclick = () => setAll(false);
+
+  links.append(all, none);
+  head.appendChild(links);
+  wrap.appendChild(head);
+
+  [...counts.keys()].sort((a, b) => a.localeCompare(b, 'ru')).forEach(name => {
+    const row = document.createElement('div');
+    row.className = 'legend-row';
+    row.dataset.name = name;
+    row.dataset.kind = 'boundary';
+
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = onMap.get(name) !== false;
+    cb.onchange = () => {
+      onMap.set(name, cb.checked);
+      row.classList.toggle('off', !cb.checked);
+      updateDistrictBoundaries();
+    };
+
+    const swatch = document.createElement('span');
+    swatch.className = 'boundary-swatch';
+    swatch.title = 'Границы района';
+    swatch.style.color = state.districtColor.get(name) || '#6b7280';
+
+    const nm = document.createElement('span');
+    nm.className = 'legend-name';
+    nm.textContent = name;
+    nm.title = name;
+
+    const ct = document.createElement('span');
+    ct.className = 'legend-count';
+    ct.textContent = counts.get(name);
+
+    row.append(cb, swatch, nm, ct);
     wrap.appendChild(row);
   });
 
@@ -638,8 +720,9 @@ function showOrgOnMap(idx) {
   refresh();
   updateOrgListVisibility();
 
-  // Синхронизируем чекбоксы легенды с текущим состоянием
+  // Синхронизируем чекбоксы легенды (только marker/fill, границы не трогаем)
   document.querySelectorAll('#legend .legend-row').forEach(row => {
+    if (row.dataset.kind === 'boundary') return;
     const name = row.dataset.name;
     const cb = row.querySelector('input[type="checkbox"]');
     if (!cb) return;
@@ -722,10 +805,6 @@ function boot() {
 
 document.getElementById('fitBtn').onclick = fitAll;
 document.getElementById('resetBtn').onclick = resetColors;
-document.getElementById('boundariesToggle').onchange = (e) => {
-  state.boundariesOn = e.target.checked;
-  updateDistrictBoundaries();
-};
 
 boot();
 </script>
