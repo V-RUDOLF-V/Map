@@ -685,26 +685,10 @@ function showOrgOnMap(idx) {
     row.classList.toggle('off', !val);
   });
 
+  // Центрируем карту и открываем попап
   if (!markersLayer.hasLayer(layer.marker)) markersLayer.addLayer(layer.marker);
-
-  // Плавный перелёт к метке (отдаление → приближение + панорамирование)
-  const targetZoom = Math.max(map.getZoom(), 14);
-  const targetLatLng = L.latLng(rec.ll);
-  const alreadyThere = map.getZoom() === targetZoom &&
-                       map.getCenter().distanceTo(targetLatLng) < 1;
-
-  if (alreadyThere) {
-    layer.marker.openPopup();
-  } else {
-    // Снимаем возможный «висящий» moveend от предыдущего клика
-    map.off('moveend');
-    map.once('moveend', () => layer.marker.openPopup());
-    map.flyTo(targetLatLng, targetZoom, {
-      animate: true,
-      duration: 1.1,
-      easeLinearity: 0.25
-    });
-  }
+  map.setView(rec.ll, Math.max(map.getZoom(), 14));
+  layer.marker.openPopup();
 
   // Подсветка строки + прокрутка к ней
   const item = document.querySelector('.org-item[data-idx="' + idx + '"]');
@@ -724,22 +708,10 @@ function setStatus(html, isError) {
   el.classList.toggle('error', !!isError);
 }
 
-/* smooth=true → плавный перелёт; smooth=false → мгновенно (для boot) */
-function fitAll(smooth) {
+function fitAll() {
   const visible = state.layers.map(l => l.marker).filter(m => markersLayer.hasLayer(m));
   if (!visible.length) return;
-  const bounds = L.featureGroup(visible).getBounds();
-
-  if (smooth) {
-    map.flyToBounds(bounds, {
-      padding: [40, 40],
-      maxZoom: 13,
-      duration: 1.2,
-      easeLinearity: 0.25
-    });
-  } else {
-    map.fitBounds(bounds, { padding: [40, 40], maxZoom: 13 });
-  }
+  map.fitBounds(L.featureGroup(visible).getBounds(), { padding: [40, 40], maxZoom: 13 });
 }
 
 function resetColors() {
@@ -777,13 +749,13 @@ function boot() {
   buildMarkers();
   buildLegend();
   buildOrgList();
-  fitAll(false);
+  fitAll();
 
   /* Границы районов загружаются асинхронно */
   loadDistrictBoundaries();
 }
 
-document.getElementById('fitBtn').onclick = () => fitAll(true);
+document.getElementById('fitBtn').onclick = fitAll;
 document.getElementById('resetBtn').onclick = resetColors;
 
 boot();
