@@ -79,7 +79,7 @@
   }
   .legend-row.off .boundary-swatch { opacity: 0.3; }
 
-  /* Список учреждений — плоский список (как в ochagi_map111) */
+  /* Список учреждений — плоский список */
   .org-list {
     display: flex; flex-direction: column; gap: 2px;
     max-height: 520px; overflow-y: auto;
@@ -147,7 +147,7 @@
     <div id="legend"></div>
     <div class="legend-section" id="orgSection" style="display:none;">
       <div class="legend-head">
-        <h2>Очаги — нажмите на учреждение</h2>
+        <h2>Учреждения</h2>
       </div>
       <div class="org-list" id="orgList"></div>
     </div>
@@ -438,8 +438,9 @@ function buildLegend() {
     nCount.set(r.nosology, (nCount.get(r.nosology) || 0) + 1);
   });
 
-  legend.appendChild(section('Обводка — район', dCount, state.districtColor, state.districtOn, 'marker'));
+  /* Границы районов — над обводкой */
   legend.appendChild(boundarySection('Границы районов', dCount, state.districtBoundaryOn));
+  legend.appendChild(section('Обводка — район', dCount, state.districtColor, state.districtOn, 'marker'));
   legend.appendChild(section('Заливка — нозология', nCount, state.nosologyColor, state.nosologyOn, 'fill'));
 }
 
@@ -584,7 +585,7 @@ function boundarySection(title, counts, onMap) {
 }
 
 /* ==========================================================
-   6. СПИСОК УЧРЕЖДЕНИЙ — ПЛОСКИЙ СПИСОК (как в ochagi_map111)
+   6. СПИСОК УЧРЕЖДЕНИЙ — ПЛОСКИЙ СПИСОК
    ========================================================== */
 function buildOrgList() {
   const sectionEl = document.getElementById('orgSection');
@@ -660,6 +661,7 @@ function updateOrgListVisibility() {
   });
 }
 
+/* Плавный перелёт к учреждению + открытие попапа после окончания анимации */
 function showOrgOnMap(idx) {
   const rec = state.records[idx];
   const layer = state.layers[idx];
@@ -684,10 +686,26 @@ function showOrgOnMap(idx) {
     row.classList.toggle('off', !val);
   });
 
-  // Центрируем карту и открываем попап
   if (!markersLayer.hasLayer(layer.marker)) markersLayer.addLayer(layer.marker);
-  map.setView(rec.ll, Math.max(map.getZoom(), 14));
-  layer.marker.openPopup();
+
+  // Плавный перелёт: отдаление → приближение + панорамирование
+  const targetZoom = Math.max(map.getZoom(), 14);
+  const targetLatLng = L.latLng(rec.ll);
+  const alreadyThere = map.getZoom() === targetZoom &&
+                       map.getCenter().distanceTo(targetLatLng) < 1;
+
+  if (alreadyThere) {
+    layer.marker.openPopup();
+  } else {
+    // Снимаем предыдущий «висящий» обработчик, если был
+    map.off('moveend');
+    map.once('moveend', () => layer.marker.openPopup());
+    map.flyTo(targetLatLng, targetZoom, {
+      animate: true,
+      duration: 1.1,
+      easeLinearity: 0.25
+    });
+  }
 
   // Подсветка строки + прокрутка к ней
   const item = document.querySelector('.org-item[data-idx="' + idx + '"]');
@@ -707,10 +725,22 @@ function setStatus(html, isError) {
   el.classList.toggle('error', !!isError);
 }
 
-function fitAll() {
+/* smooth=true → плавный перелёт; smooth=false → мгновенно (для boot) */
+function fitAll(smooth) {
   const visible = state.layers.map(l => l.marker).filter(m => markersLayer.hasLayer(m));
   if (!visible.length) return;
-  map.fitBounds(L.featureGroup(visible).getBounds(), { padding: [40, 40], maxZoom: 13 });
+  const bounds = L.featureGroup(visible).getBounds();
+
+  if (smooth) {
+    map.flyToBounds(bounds, {
+      padding: [40, 40],
+      maxZoom: 13,
+      duration: 1.2,
+      easeLinearity: 0.25
+    });
+  } else {
+    map.fitBounds(bounds, { padding: [40, 40], maxZoom: 13 });
+  }
 }
 
 function resetColors() {
@@ -748,13 +778,13 @@ function boot() {
   buildMarkers();
   buildLegend();
   buildOrgList();
-  fitAll();
+  fitAll(false);
 
   /* Границы районов загружаются асинхронно */
   loadDistrictBoundaries();
 }
 
-document.getElementById('fitBtn').onclick = fitAll;
+document.getElementById('fitBtn').onclick = () => fitAll(true);
 document.getElementById('resetBtn').onclick = resetColors;
 
 boot();
