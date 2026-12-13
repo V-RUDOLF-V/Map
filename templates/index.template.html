@@ -30,7 +30,6 @@
   }
   button:hover { background: #374151; }
 
-  /* Статус загрузки границ */
   .bounds-status { font-size: 11.5px; color: #7a8194; margin: -6px 0 0 2px; }
   .bounds-status.warn { color: #fbbf24; }
 
@@ -38,8 +37,7 @@
   #legend {
     max-height: min(45vh, 380px);
     min-height: 0;
-    overflow-y: auto;
-    overflow-x: hidden;
+    overflow-y: auto; overflow-x: hidden;
     padding-right: 6px;
     scrollbar-width: thin;
     scrollbar-color: #374151 #0b1220;
@@ -68,18 +66,17 @@
   .legend-row.off .legend-name { color: #6b7280; text-decoration: line-through; }
   .legend-count { color: #6b7280; font-variant-numeric: tabular-nums; }
 
-  /* Индикатор границы района — пунктирный квадрат */
+  /* Пунктирный квадрат — граница района */
   .boundary-swatch {
     display: inline-block;
     width: 14px; height: 14px; flex: none;
     border: 2px dashed currentColor;
-    border-radius: 3px;
-    box-sizing: border-box;
+    border-radius: 3px; box-sizing: border-box;
     opacity: 0.9;
   }
   .legend-row.off .boundary-swatch { opacity: 0.3; }
 
-  /* Список учреждений — плоский список (как в ochagi_map111) */
+  /* ===== Учреждения — аккордеон ===== */
   .org-list {
     display: flex; flex-direction: column; gap: 2px;
     max-height: 520px; overflow-y: auto;
@@ -91,30 +88,93 @@
   .org-list::-webkit-scrollbar-thumb { background: #374151; border-radius: 3px; }
 
   .org-item {
-    display: flex; align-items: flex-start; gap: 8px;
-    margin: 2px 0; padding: 4px 6px;
-    font-size: 12.5px; line-height: 1.35;
-    border-radius: 6px;
-    transition: background .15s;
+    border-radius: 8px;
+    margin: 2px 0;
+    background: transparent;
+    transition: background .2s, box-shadow .2s;
+    overflow: hidden;
   }
   .org-item:hover { background: rgba(255,255,255,.04); }
-  .org-item .dot {
+  .org-item.open { background: rgba(59,130,246,.08); }
+  .org-item.hl {
+    background: rgba(59,130,246,.2);
+    box-shadow: inset 0 0 0 1px rgba(59,130,246,.6);
+  }
+
+  .org-head {
+    display: flex; align-items: flex-start; gap: 8px;
+    padding: 6px 8px;
+    cursor: pointer;
+    font-size: 12.5px; line-height: 1.35;
+    user-select: none;
+  }
+  .org-head .dot {
     width: 12px; height: 12px; border-radius: 50%;
     margin-top: 3px; flex-shrink: 0; box-sizing: border-box;
   }
-  .org-item a {
-    color: #60a5fa; cursor: pointer; text-decoration: none;
-    word-break: break-word;
+  .org-head .org-text {
+    flex: 1; min-width: 0;
+    display: flex; flex-direction: column; gap: 1px;
   }
-  .org-item a:hover { text-decoration: underline; }
-  .org-item .meta {
+  .org-head .org-name {
+    color: #60a5fa;
+    word-break: break-word;
+    transition: color .15s;
+  }
+  .org-item.open .org-head .org-name { color: #93c5fd; }
+  .org-head .meta {
     color: #9ca3af; font-size: 11px;
   }
-  .org-item.hl {
-    background: rgba(59,130,246,.2);
-    box-shadow: inset 0 0 0 1px rgba(59,130,246,.5);
+  .org-head .chev {
+    color: #6b7280; flex: none;
+    margin-top: 1px;
+    font-size: 11px;
+    transform: rotate(0deg);
+    transition: transform .25s ease, color .15s;
   }
-  .org-item .org-text { flex: 1; min-width: 0; }
+  .org-item.open .org-head .chev {
+    transform: rotate(90deg);
+    color: #60a5fa;
+  }
+
+  /* Плавное раскрытие карточки через grid-template-rows */
+  .org-card-wrap {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows .32s cubic-bezier(.4,0,.2,1);
+    overflow: hidden;
+  }
+  .org-item.open .org-card-wrap { grid-template-rows: 1fr; }
+
+  .org-card {
+    overflow: hidden;
+    min-height: 0;
+    font-size: 12px;
+  }
+  .org-card-inner {
+    padding: 4px 10px 10px 28px;
+  }
+  .org-card table { width: 100%; border-collapse: collapse; }
+  .org-card td {
+    padding: 4px;
+    border-bottom: 1px solid #1a2332;
+    vertical-align: top; color: #d1d5db; line-height: 1.35;
+  }
+  .org-card td.k { width: 40%; color: #7a8194; }
+  .org-card td .sq {
+    display: inline-block; width: 10px; height: 10px;
+    border-radius: 50%; margin-right: 5px; vertical-align: -1px;
+  }
+
+  .show-btn {
+    margin-top: 8px;
+    background: #1d4ed8; color: #fff; border: none;
+    border-radius: 6px; padding: 6px 12px;
+    cursor: pointer; font-size: 12px;
+    transition: background .15s, transform .1s;
+  }
+  .show-btn:hover { background: #1e40af; }
+  .show-btn:active { transform: scale(.97); }
 
   #map { flex: 1; height: 100%; background: #e5e7eb; }
   .leaflet-popup-content { margin: 12px 14px; font-size: 12.5px; }
@@ -147,7 +207,7 @@
     <div id="legend"></div>
     <div class="legend-section" id="orgSection" style="display:none;">
       <div class="legend-head">
-        <h2>Очаги — нажмите на учреждение</h2>
+        <h2>Учреждения</h2>
       </div>
       <div class="org-list" id="orgList"></div>
     </div>
@@ -168,7 +228,6 @@ L.tileLayer(
   { maxZoom: 21, maxNativeZoom: 21, attribution: '© Яндекс.Карты' }
 ).addTo(map);
 
-/* Панель для границ районов — под маркерами */
 const districtPane = map.createPane('districtPane');
 districtPane.style.zIndex = 390;
 districtPane.style.pointerEvents = 'none';
@@ -366,12 +425,8 @@ async function loadDistrictBoundaries() {
         pane: 'districtPane',
         interactive: false,
         style: {
-          color,
-          weight: 2.2,
-          dashArray: '7 5',
-          opacity: 0.9,
-          fillColor: color,
-          fillOpacity: 0.08
+          color, weight: 2.2, dashArray: '7 5', opacity: 0.9,
+          fillColor: color, fillOpacity: 0.08
         }
       });
 
@@ -407,13 +462,11 @@ function updateDistrictBoundaries() {
     if (typeof geoLayer.setStyle === 'function') {
       geoLayer.setStyle({ color, fillColor: color });
     }
-
     if (visible && !districtsLayer.hasLayer(geoLayer)) districtsLayer.addLayer(geoLayer);
     if (!visible && districtsLayer.hasLayer(geoLayer)) districtsLayer.removeLayer(geoLayer);
   });
 }
 
-/* Синхронизация цвета квадратиков-границ в легенде */
 function updateBoundarySwatches() {
   document.querySelectorAll('#legend .legend-row[data-kind="boundary"] .boundary-swatch').forEach(sw => {
     const row = sw.closest('.legend-row');
@@ -516,7 +569,6 @@ function section(title, counts, colorMap, onMap, kind) {
   return wrap;
 }
 
-/* Отдельная секция для границ районов — пунктирные квадраты */
 function boundarySection(title, counts, onMap) {
   const wrap = document.createElement('div');
   wrap.className = 'legend-section';
@@ -584,7 +636,7 @@ function boundarySection(title, counts, onMap) {
 }
 
 /* ==========================================================
-   6. СПИСОК УЧРЕЖДЕНИЙ — ПЛОСКИЙ СПИСОК (как в ochagi_map111)
+   6. СПИСОК УЧРЕЖДЕНИЙ — АККОРДЕОН
    ========================================================== */
 function buildOrgList() {
   const sectionEl = document.getElementById('orgSection');
@@ -601,30 +653,79 @@ function buildOrgList() {
     item.className = 'org-item';
     item.dataset.idx = i;
 
+    /* ---- Шапка ---- */
+    const head = document.createElement('div');
+    head.className = 'org-head';
+    head.title = rec.district + ' • ' + rec.nosology;
+
     const dot = document.createElement('span');
     dot.className = 'dot';
 
     const text = document.createElement('span');
     text.className = 'org-text';
 
-    const link = document.createElement('a');
-    link.textContent = rec.org || 'Без названия';
-    link.dataset.idx = i;
-    link.title = rec.org || '';
-    link.href = 'javascript:void(0)';
-    link.addEventListener('click', (e) => {
-      e.preventDefault();
-      showOrgOnMap(i);
-    });
-
-    const br = document.createElement('br');
+    const nameEl = document.createElement('span');
+    nameEl.className = 'org-name';
+    nameEl.textContent = rec.org || 'Без названия';
+    nameEl.title = nameEl.textContent;
 
     const meta = document.createElement('span');
     meta.className = 'meta';
     meta.textContent = `${rec.nosology} · ${rec.district} · ${rec.total} сл.`;
 
-    text.append(link, br, meta);
-    item.append(dot, text);
+    text.append(nameEl, meta);
+
+    const chev = document.createElement('span');
+    chev.className = 'chev';
+    chev.textContent = '▸';
+
+    head.append(dot, text, chev);
+    head.addEventListener('click', () => item.classList.toggle('open'));
+
+    /* ---- Карточка (аккордеон) ---- */
+    const cardWrap = document.createElement('div');
+    cardWrap.className = 'org-card-wrap';
+
+    const card = document.createElement('div');
+    card.className = 'org-card';
+
+    const inner = document.createElement('div');
+    inner.className = 'org-card-inner';
+
+    const rows = [
+      ['Район', rec.district, 'sq-dist'],
+      ['Нозология', rec.nosology, 'sq-noso'],
+      ['Случаев всего', rec.total, ''],
+      ['Действующих', rec.active, ''],
+      ['Дата открытия очага', rec.openDate, ''],
+      ['Дата закрытия очага', rec.closeDate, ''],
+      ['Классы / группы', rec.classes, ''],
+      ['Расшифровка', rec.decode, ''],
+      ['Закрытие класса', rec.classClose, ''],
+      ['Отбор проб', rec.samples, '']
+    ].filter(r => r[1] !== '' && r[1] != null);
+
+    const table = document.createElement('table');
+    table.innerHTML = rows.map(([k, v, cls]) => {
+      let val = esc(v);
+      if (cls) val = `<span class="sq ${cls}"></span>${val}`;
+      return `<tr><td class="k">${esc(k)}</td><td>${val}</td></tr>`;
+    }).join('');
+    inner.appendChild(table);
+
+    const btn = document.createElement('button');
+    btn.className = 'show-btn';
+    btn.textContent = 'Показать на карте';
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      showOrgOnMap(i);
+    });
+    inner.appendChild(btn);
+
+    card.appendChild(inner);
+    cardWrap.appendChild(card);
+
+    item.append(head, cardWrap);
     list.appendChild(item);
   });
 
@@ -639,11 +740,15 @@ function updateOrgListColors() {
     const idx = +item.dataset.idx;
     const rec = state.records[idx];
     if (!rec) return;
-    const dot = item.querySelector('.dot');
+    const dot = item.querySelector('.org-head .dot');
+    const sqD = item.querySelector('.org-card .sq-dist');
+    const sqN = item.querySelector('.org-card .sq-noso');
     if (dot) {
       dot.style.background = state.nosologyColor.get(rec.nosology);
       dot.style.border = '2px solid ' + state.districtColor.get(rec.district);
     }
+    if (sqD) sqD.style.background = state.districtColor.get(rec.district);
+    if (sqN) sqN.style.background = state.nosologyColor.get(rec.nosology);
   });
 }
 
@@ -660,12 +765,13 @@ function updateOrgListVisibility() {
   });
 }
 
+/* Плавный перелёт к учреждению + открытие попапа после анимации */
 function showOrgOnMap(idx) {
   const rec = state.records[idx];
   const layer = state.layers[idx];
   if (!rec || !layer) return;
 
-  // Принудительно включаем фильтры для этого района/нозологии
+  // Включаем фильтры для этого района / нозологии
   state.districtOn.set(rec.district, true);
   state.nosologyOn.set(rec.nosology, true);
   refresh();
@@ -684,12 +790,28 @@ function showOrgOnMap(idx) {
     row.classList.toggle('off', !val);
   });
 
-  // Центрируем карту и открываем попап
   if (!markersLayer.hasLayer(layer.marker)) markersLayer.addLayer(layer.marker);
-  map.setView(rec.ll, Math.max(map.getZoom(), 14));
-  layer.marker.openPopup();
 
-  // Подсветка строки + прокрутка к ней
+  // Плавный перелёт, попап — после окончания анимации
+  const targetZoom = Math.max(map.getZoom(), 14);
+  const targetLatLng = L.latLng(rec.ll);
+  const alreadyThere = map.getZoom() === targetZoom &&
+                       map.getCenter().distanceTo(targetLatLng) < 1;
+
+  const openPopup = () => layer.marker.openPopup();
+
+  if (alreadyThere) {
+    openPopup();
+  } else {
+    map.once('moveend', openPopup);
+    map.flyTo(targetLatLng, targetZoom, {
+      animate: true,
+      duration: 1.2,
+      easeLinearity: 0.25
+    });
+  }
+
+  // Подсветка строки
   const item = document.querySelector('.org-item[data-idx="' + idx + '"]');
   if (item) {
     item.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -707,10 +829,22 @@ function setStatus(html, isError) {
   el.classList.toggle('error', !!isError);
 }
 
-function fitAll() {
+/* smooth=true → плавный перелёт; smooth=false → мгновенно (для boot) */
+function fitAll(smooth) {
   const visible = state.layers.map(l => l.marker).filter(m => markersLayer.hasLayer(m));
   if (!visible.length) return;
-  map.fitBounds(L.featureGroup(visible).getBounds(), { padding: [40, 40], maxZoom: 13 });
+  const bounds = L.featureGroup(visible).getBounds();
+
+  if (smooth) {
+    map.flyToBounds(bounds, {
+      padding: [40, 40],
+      maxZoom: 13,
+      duration: 1.2,
+      easeLinearity: 0.25
+    });
+  } else {
+    map.fitBounds(bounds, { padding: [40, 40], maxZoom: 13 });
+  }
 }
 
 function resetColors() {
@@ -748,13 +882,12 @@ function boot() {
   buildMarkers();
   buildLegend();
   buildOrgList();
-  fitAll();
+  fitAll(false);
 
-  /* Границы районов загружаются асинхронно */
   loadDistrictBoundaries();
 }
 
-document.getElementById('fitBtn').onclick = fitAll;
+document.getElementById('fitBtn').onclick = () => fitAll(true);
 document.getElementById('resetBtn').onclick = resetColors;
 
 boot();
