@@ -79,56 +79,42 @@
   }
   .legend-row.off .boundary-swatch { opacity: 0.3; }
 
-  /* Список учреждений (аккордеон) */
-  .org-list { display: flex; flex-direction: column; gap: 6px; max-height: 520px; overflow-y: auto; }
+  /* Список учреждений — плоский список (как в ochagi_map111) */
+  .org-list {
+    display: flex; flex-direction: column; gap: 2px;
+    max-height: 520px; overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #374151 #0b1220;
+  }
+  .org-list::-webkit-scrollbar { width: 6px; }
+  .org-list::-webkit-scrollbar-track { background: transparent; }
+  .org-list::-webkit-scrollbar-thumb { background: #374151; border-radius: 3px; }
 
-  .org-row {
-    border: 1px solid #1f2937; border-radius: 8px;
-    background: #0b1220; overflow: hidden;
+  .org-item {
+    display: flex; align-items: flex-start; gap: 8px;
+    margin: 2px 0; padding: 4px 6px;
+    font-size: 12.5px; line-height: 1.35;
+    border-radius: 6px;
+    transition: background .15s;
   }
-
-  .org-head {
-    padding: 8px 10px; cursor: pointer; font-size: 12.5px; font-weight: 600;
-    color: #e5e7eb; display: flex; align-items: center; gap: 7px;
+  .org-item:hover { background: rgba(255,255,255,.04); }
+  .org-item .dot {
+    width: 12px; height: 12px; border-radius: 50%;
+    margin-top: 3px; flex-shrink: 0; box-sizing: border-box;
   }
-  .org-head:hover { background: #111a2e; }
-  .org-head .org-dot {
-    width: 11px; height: 11px; border-radius: 50%;
-    border: 2px solid; flex: none; box-sizing: border-box;
+  .org-item a {
+    color: #60a5fa; cursor: pointer; text-decoration: none;
+    word-break: break-word;
   }
-  .org-head .org-name {
-    flex: 1; min-width: 0;
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  .org-item a:hover { text-decoration: underline; }
+  .org-item .meta {
+    color: #9ca3af; font-size: 11px;
   }
-  .org-head .org-badge {
-    font-size: 10.5px; padding: 1px 7px; border-radius: 9px;
-    color: #fff; flex: none; font-weight: 500;
+  .org-item.hl {
+    background: rgba(59,130,246,.2);
+    box-shadow: inset 0 0 0 1px rgba(59,130,246,.5);
   }
-
-  .org-card {
-    display: none; padding: 4px 10px 10px;
-    border-top: 1px solid #1f2937; background: #0f1729;
-    font-size: 12px;
-  }
-  .org-card.open { display: block; }
-  .org-row.hl .org-card { display: block; box-shadow: inset 0 0 0 2px #3b82f6; }
-
-  .org-card table { width: 100%; border-collapse: collapse; }
-  .org-card td {
-    padding: 4px 4px; border-bottom: 1px solid #1a2332;
-    vertical-align: top; color: #d1d5db; line-height: 1.35;
-  }
-  .org-card td.k { width: 38%; color: #7a8194; }
-  .org-card td .sq {
-    display: inline-block; width: 10px; height: 10px;
-    border-radius: 50%; margin-right: 5px; vertical-align: -1px;
-  }
-
-  .show-btn {
-    margin-top: 8px; background: #1d4ed8; color: #fff; border: none;
-    border-radius: 6px; padding: 6px 12px; cursor: pointer; font-size: 12px;
-  }
-  .show-btn:hover { background: #1e40af; }
+  .org-item .org-text { flex: 1; min-width: 0; }
 
   #map { flex: 1; height: 100%; background: #e5e7eb; }
   .leaflet-popup-content { margin: 12px 14px; font-size: 12.5px; }
@@ -161,7 +147,7 @@
     <div id="legend"></div>
     <div class="legend-section" id="orgSection" style="display:none;">
       <div class="legend-head">
-        <h2>Учреждения</h2>
+        <h2>Очаги — нажмите на учреждение</h2>
       </div>
       <div class="org-list" id="orgList"></div>
     </div>
@@ -202,8 +188,8 @@ const state = {
   layers: [],
   districtColor: new Map(),
   nosologyColor: new Map(),
-  districtOn: new Map(),          // видимость обводки/меток района
-  districtBoundaryOn: new Map(),  // видимость границ района (отдельно)
+  districtOn: new Map(),
+  districtBoundaryOn: new Map(),
   nosologyOn: new Map(),
   districtPolys: new Map()
 };
@@ -530,7 +516,7 @@ function section(title, counts, colorMap, onMap, kind) {
   return wrap;
 }
 
-/* Отдельная секция для границ районов — квадратики вместо кружков цвета */
+/* Отдельная секция для границ районов — пунктирные квадраты */
 function boundarySection(title, counts, onMap) {
   const wrap = document.createElement('div');
   wrap.className = 'legend-section';
@@ -598,7 +584,7 @@ function boundarySection(title, counts, onMap) {
 }
 
 /* ==========================================================
-   6. СПИСОК УЧРЕЖДЕНИЙ — АККОРДЕОН
+   6. СПИСОК УЧРЕЖДЕНИЙ — ПЛОСКИЙ СПИСОК (как в ochagi_map111)
    ========================================================== */
 function buildOrgList() {
   const sectionEl = document.getElementById('orgSection');
@@ -611,64 +597,35 @@ function buildOrgList() {
   sectionEl.style.display = '';
 
   state.records.forEach((rec, i) => {
-    const row = document.createElement('div');
-    row.className = 'org-row';
-    row.dataset.idx = i;
-
-    // ---- Шапка ----
-    const head = document.createElement('div');
-    head.className = 'org-head';
-    head.title = rec.district + ' • ' + rec.nosology;
+    const item = document.createElement('div');
+    item.className = 'org-item';
+    item.dataset.idx = i;
 
     const dot = document.createElement('span');
-    dot.className = 'org-dot';
+    dot.className = 'dot';
 
-    const nameEl = document.createElement('span');
-    nameEl.className = 'org-name';
-    nameEl.textContent = rec.org || 'Без названия';
-    nameEl.title = nameEl.textContent;
+    const text = document.createElement('span');
+    text.className = 'org-text';
 
-    const badge = document.createElement('span');
-    badge.className = 'org-badge';
-    badge.textContent = rec.nosology;
+    const link = document.createElement('a');
+    link.textContent = rec.org || 'Без названия';
+    link.dataset.idx = i;
+    link.title = rec.org || '';
+    link.href = 'javascript:void(0)';
+    link.addEventListener('click', (e) => {
+      e.preventDefault();
+      showOrgOnMap(i);
+    });
 
-    head.append(dot, nameEl, badge);
+    const br = document.createElement('br');
 
-    // ---- Карточка ----
-    const card = document.createElement('div');
-    card.className = 'org-card';
+    const meta = document.createElement('span');
+    meta.className = 'meta';
+    meta.textContent = `${rec.nosology} · ${rec.district} · ${rec.total} сл.`;
 
-    const rows = [
-      ['Район', rec.district, 'sq-dist'],
-      ['Нозология', rec.nosology, 'sq-noso'],
-      ['Случаев всего', rec.total, ''],
-      ['Действующих', rec.active, ''],
-      ['Дата открытия очага', rec.openDate, ''],
-      ['Дата закрытия очага', rec.closeDate, ''],
-      ['Классы / группы', rec.classes, ''],
-      ['Расшифровка', rec.decode, ''],
-      ['Закрытие класса', rec.classClose, ''],
-      ['Отбор проб', rec.samples, '']
-    ].filter(r => r[1] !== '' && r[1] != null);
-
-    const table = document.createElement('table');
-    table.innerHTML = rows.map(([k, v, cls]) => {
-      let val = esc(v);
-      if (cls) val = `<span class="sq ${cls}"></span>${val}`;
-      return `<tr><td class="k">${esc(k)}</td><td>${val}</td></tr>`;
-    }).join('');
-    card.appendChild(table);
-
-    const btn = document.createElement('button');
-    btn.className = 'show-btn';
-    btn.textContent = 'Показать на карте';
-    btn.onclick = () => showOrgOnMap(i);
-    card.appendChild(btn);
-
-    head.addEventListener('click', () => card.classList.toggle('open'));
-
-    row.append(head, card);
-    list.appendChild(row);
+    text.append(link, br, meta);
+    item.append(dot, text);
+    list.appendChild(item);
   });
 
   updateOrgListColors();
@@ -678,34 +635,28 @@ function buildOrgList() {
 function updateOrgListColors() {
   const list = document.getElementById('orgList');
   if (!list) return;
-  [...list.children].forEach(row => {
-    const idx = +row.dataset.idx;
+  [...list.children].forEach(item => {
+    const idx = +item.dataset.idx;
     const rec = state.records[idx];
     if (!rec) return;
-    const dot  = row.querySelector('.org-head .org-dot');
-    const bdg  = row.querySelector('.org-head .org-badge');
-    const sqD  = row.querySelector('.org-card .sq-dist');
-    const sqN  = row.querySelector('.org-card .sq-noso');
+    const dot = item.querySelector('.dot');
     if (dot) {
-      dot.style.borderColor = state.districtColor.get(rec.district);
-      dot.style.background  = state.nosologyColor.get(rec.nosology);
+      dot.style.background = state.nosologyColor.get(rec.nosology);
+      dot.style.border = '2px solid ' + state.districtColor.get(rec.district);
     }
-    if (bdg)  bdg.style.background  = state.nosologyColor.get(rec.nosology);
-    if (sqD)  sqD.style.background  = state.districtColor.get(rec.district);
-    if (sqN)  sqN.style.background  = state.nosologyColor.get(rec.nosology);
   });
 }
 
 function updateOrgListVisibility() {
   const list = document.getElementById('orgList');
   if (!list) return;
-  [...list.children].forEach(row => {
-    const idx = +row.dataset.idx;
+  [...list.children].forEach(item => {
+    const idx = +item.dataset.idx;
     const rec = state.records[idx];
-    if (!rec) { row.style.display = 'none'; return; }
+    if (!rec) { item.style.display = 'none'; return; }
     const visible = state.districtOn.get(rec.district) !== false &&
                     state.nosologyOn.get(rec.nosology) !== false;
-    row.style.display = visible ? '' : 'none';
+    item.style.display = visible ? '' : 'none';
   });
 }
 
@@ -720,7 +671,7 @@ function showOrgOnMap(idx) {
   refresh();
   updateOrgListVisibility();
 
-  // Синхронизируем чекбоксы легенды (только marker/fill, границы не трогаем)
+  // Синхронизируем чекбоксы легенды (marker/fill; границы не трогаем)
   document.querySelectorAll('#legend .legend-row').forEach(row => {
     if (row.dataset.kind === 'boundary') return;
     const name = row.dataset.name;
@@ -738,12 +689,12 @@ function showOrgOnMap(idx) {
   map.setView(rec.ll, Math.max(map.getZoom(), 14));
   layer.marker.openPopup();
 
-  // Подсветка строки
-  const row = document.querySelector('.org-row[data-idx="' + idx + '"]');
-  if (row) {
-    row.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    row.classList.add('hl');
-    setTimeout(() => row.classList.remove('hl'), 2600);
+  // Подсветка строки + прокрутка к ней
+  const item = document.querySelector('.org-item[data-idx="' + idx + '"]');
+  if (item) {
+    item.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    item.classList.add('hl');
+    setTimeout(() => item.classList.remove('hl'), 2600);
   }
 }
 
