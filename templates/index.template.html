@@ -8,7 +8,7 @@
 <style>
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
-  #app { display: flex; height: 100%; }
+  #app { display: flex; height: 100%; position: relative; }
 
   #sidebar {
     width: 360px; min-width: 300px; height: 100%;
@@ -79,7 +79,7 @@
   }
   .legend-row.off .boundary-swatch { opacity: 0.3; }
 
-  /* Список учреждений — плоский список (как в ochagi_map111) */
+  /* Список учреждений — плоский список */
   .org-list {
     display: flex; flex-direction: column; gap: 2px;
     max-height: 520px; overflow-y: auto;
@@ -116,6 +116,87 @@
   }
   .org-item .org-text { flex: 1; min-width: 0; }
 
+  /* ===== Карточка учреждения (отдельное окно поверх карты) ===== */
+  #card {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 340px;
+    max-height: calc(100% - 24px);
+    overflow-y: auto;
+    background: rgba(255, 255, 255, 0.97);
+    border-radius: 12px;
+    box-shadow: 0 6px 28px rgba(0, 0, 0, 0.3);
+    padding: 16px;
+    z-index: 1001;
+    color: #111827;
+    font-size: 12.5px;
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 #f8fafc;
+    transition: opacity .18s ease, transform .18s ease, visibility 0s;
+  }
+  #card::-webkit-scrollbar { width: 6px; }
+  #card::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+  #card.hidden {
+    opacity: 0;
+    transform: translateX(10px);
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity .18s ease, transform .18s ease, visibility 0s .18s;
+  }
+  #card h3 {
+    font-size: 15px;
+    margin: 0 26px 10px 0;
+    color: #111827;
+    word-break: break-word;
+    line-height: 1.3;
+  }
+  #card .card-close {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    border: none;
+    background: none;
+    font-size: 22px;
+    line-height: 1;
+    padding: 2px 6px;
+    cursor: pointer;
+    color: #9ca3af;
+    border-radius: 4px;
+  }
+  #card .card-close:hover { color: #374151; background: #f3f4f6; }
+  #card table { width: 100%; border-collapse: collapse; }
+  #card td {
+    padding: 5px 4px;
+    border-bottom: 1px solid #eef0f3;
+    vertical-align: top;
+    line-height: 1.45;
+    color: #111827;
+  }
+  #card td.k { width: 38%; color: #6b7280; }
+  #card td .sq {
+    display: inline-block;
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    margin-right: 5px;
+    vertical-align: -1px;
+  }
+  #card .card-show-btn {
+    margin-top: 14px;
+    width: 100%;
+    background: #1d4ed8;
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 12px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    transition: background .15s, transform .1s;
+  }
+  #card .card-show-btn:hover { background: #1e40af; }
+  #card .card-show-btn:active { transform: scale(.98); }
+
   #map { flex: 1; height: 100%; background: #e5e7eb; }
   .leaflet-popup-content { margin: 12px 14px; font-size: 12.5px; }
   .popup-title { font-weight: 700; font-size: 14px; margin-bottom: 6px; color: #111827; }
@@ -131,6 +212,14 @@
     #app { flex-direction: column-reverse; }
     #sidebar { width: 100%; height: 55%; }
     #map { height: 45%; }
+    #card {
+      top: auto;
+      bottom: 12px;
+      left: 12px;
+      right: 12px;
+      width: auto;
+      max-height: 60%;
+    }
   }
 </style>
 </head>
@@ -153,6 +242,7 @@
     </div>
   </aside>
   <main id="map"></main>
+  <div id="card" class="hidden"></div>
 </div>
 
 <script>/*__DATA__*/</script>
@@ -413,7 +503,6 @@ function updateDistrictBoundaries() {
   });
 }
 
-/* Синхронизация цвета квадратиков-границ в легенде */
 function updateBoundarySwatches() {
   document.querySelectorAll('#legend .legend-row[data-kind="boundary"] .boundary-swatch').forEach(sw => {
     const row = sw.closest('.legend-row');
@@ -438,7 +527,6 @@ function buildLegend() {
     nCount.set(r.nosology, (nCount.get(r.nosology) || 0) + 1);
   });
 
-  /* Границы районов — над обводкой */
   legend.appendChild(boundarySection('Границы районов', dCount, state.districtBoundaryOn));
   legend.appendChild(section('Обводка — район', dCount, state.districtColor, state.districtOn, 'marker'));
   legend.appendChild(section('Заливка — нозология', nCount, state.nosologyColor, state.nosologyOn, 'fill'));
@@ -517,7 +605,6 @@ function section(title, counts, colorMap, onMap, kind) {
   return wrap;
 }
 
-/* Отдельная секция для границ районов — пунктирные квадраты */
 function boundarySection(title, counts, onMap) {
   const wrap = document.createElement('div');
   wrap.className = 'legend-section';
@@ -585,7 +672,7 @@ function boundarySection(title, counts, onMap) {
 }
 
 /* ==========================================================
-   6. СПИСОК УЧРЕЖДЕНИЙ — ПЛОСКИЙ СПИСОК (как в ochagi_map111)
+   6. СПИСОК УЧРЕЖДЕНИЙ — ПЛОСКИЙ СПИСОК
    ========================================================== */
 function buildOrgList() {
   const sectionEl = document.getElementById('orgSection');
@@ -613,9 +700,10 @@ function buildOrgList() {
     link.dataset.idx = i;
     link.title = rec.org || '';
     link.href = 'javascript:void(0)';
+    /* Клик по учреждению открывает карточку, а не сразу перемещает карту */
     link.addEventListener('click', (e) => {
       e.preventDefault();
-      showOrgOnMap(i);
+      showCard(i);
     });
 
     const br = document.createElement('br');
@@ -661,18 +749,24 @@ function updateOrgListVisibility() {
   });
 }
 
-function showOrgOnMap(idx) {
-  const rec = state.records[idx];
-  const layer = state.layers[idx];
-  if (!rec || !layer) return;
+/* ==========================================================
+   6b. КАРТОЧКА УЧРЕЖДЕНИЯ
+   ========================================================== */
+function closeCard() {
+  const card = document.getElementById('card');
+  if (card) card.classList.add('hidden');
+}
 
-  // Принудительно включаем фильтры для этого района/нозологии
-  state.districtOn.set(rec.district, true);
-  state.nosologyOn.set(rec.nosology, true);
-  refresh();
-  updateOrgListVisibility();
+function highlightOrgRow(idx) {
+  const item = document.querySelector('.org-item[data-idx="' + idx + '"]');
+  if (!item) return;
+  item.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  item.classList.add('hl');
+  clearTimeout(item._hlTimer);
+  item._hlTimer = setTimeout(() => item.classList.remove('hl'), 2600);
+}
 
-  // Синхронизируем чекбоксы легенды (marker/fill; границы не трогаем)
+function syncLegendCheckboxes() {
   document.querySelectorAll('#legend .legend-row').forEach(row => {
     if (row.dataset.kind === 'boundary') return;
     const name = row.dataset.name;
@@ -684,19 +778,88 @@ function showOrgOnMap(idx) {
     cb.checked = val;
     row.classList.toggle('off', !val);
   });
+}
 
-  // Центрируем карту и открываем попап
+function showCard(idx) {
+  const rec = state.records[idx];
+  if (!rec) return;
+
+  const card = document.getElementById('card');
+
+  const rows = [
+    ['Район', rec.district, 'sq-dist'],
+    ['Нозология', rec.nosology, 'sq-noso'],
+    ['Случаев всего', rec.total, ''],
+    ['Действующих', rec.active, ''],
+    ['Дата открытия очага', rec.openDate, ''],
+    ['Дата закрытия очага', rec.closeDate, ''],
+    ['Классы / группы', rec.classes, ''],
+    ['Расшифровка', rec.decode, ''],
+    ['Закрытие класса', rec.classClose, ''],
+    ['Отбор проб', rec.samples, '']
+  ].filter(r => r[1] !== '' && r[1] != null);
+
+  const body = rows.map(([k, v, cls]) => {
+    let val = esc(v);
+    if (cls) val = `<span class="sq ${cls}"></span>${val}`;
+    return `<tr><td class="k">${esc(k)}</td><td>${val}</td></tr>`;
+  }).join('');
+
+  card.innerHTML = `
+    <button class="card-close" title="Закрыть">×</button>
+    <h3>${esc(rec.org || 'Без названия')}</h3>
+    <table>${body}</table>
+    <button class="card-show-btn" type="button">Показать на карте</button>
+  `;
+
+  card.querySelector('.card-close').onclick = closeCard;
+  card.querySelector('.card-show-btn').onclick = () => showOrgOnMap(idx);
+
+  /* Точки-маркеры в цветах района и нозологии */
+  const sqD = card.querySelector('.sq-dist');
+  const sqN = card.querySelector('.sq-noso');
+  if (sqD) sqD.style.background = state.districtColor.get(rec.district);
+  if (sqN) sqN.style.background = state.nosologyColor.get(rec.nosology);
+
+  card.classList.remove('hidden');
+  highlightOrgRow(idx);
+}
+
+/* Перелёт к учреждению + открытие попапа */
+function showOrgOnMap(idx) {
+  const rec = state.records[idx];
+  const layer = state.layers[idx];
+  if (!rec || !layer) return;
+
+  /* Включаем фильтры района/нозологии, чтобы метка точно была видна */
+  state.districtOn.set(rec.district, true);
+  state.nosologyOn.set(rec.nosology, true);
+  refresh();
+  updateOrgListVisibility();
+  syncLegendCheckboxes();
+
+  /* Закрываем карточку, чтобы попап не оказался под ней */
+  closeCard();
+
   if (!markersLayer.hasLayer(layer.marker)) markersLayer.addLayer(layer.marker);
-  map.setView(rec.ll, Math.max(map.getZoom(), 14));
-  layer.marker.openPopup();
 
-  // Подсветка строки + прокрутка к ней
-  const item = document.querySelector('.org-item[data-idx="' + idx + '"]');
-  if (item) {
-    item.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    item.classList.add('hl');
-    setTimeout(() => item.classList.remove('hl'), 2600);
+  const targetZoom = Math.max(map.getZoom(), 14);
+  const targetLatLng = L.latLng(rec.ll);
+  const alreadyThere = map.getZoom() === targetZoom &&
+                       map.getCenter().distanceTo(targetLatLng) < 1;
+
+  if (alreadyThere) {
+    layer.marker.openPopup();
+  } else {
+    map.once('moveend', () => layer.marker.openPopup());
+    map.flyTo(targetLatLng, targetZoom, {
+      animate: true,
+      duration: 1.1,
+      easeLinearity: 0.25
+    });
   }
+
+  highlightOrgRow(idx);
 }
 
 /* ==========================================================
@@ -753,6 +916,13 @@ function boot() {
 
   /* Границы районов загружаются асинхронно */
   loadDistrictBoundaries();
+
+  /* Клик по пустому месту карты закрывает карточку */
+  map.on('click', closeCard);
+
+  /* Клик по маркеру (или открытие попапа) тоже закрывает карточку,
+     чтобы попап не оказывался под ней */
+  map.on('popupopen', closeCard);
 }
 
 document.getElementById('fitBtn').onclick = fitAll;
